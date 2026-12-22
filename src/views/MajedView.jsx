@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { getRequestListItems, getRequestById, updateRequest, addMajedComment, logActivity, compressImage, STATUS, photoSrc, canSeeRepairCost } from '../storage';
 import { BRANCHES, branchLabel } from '../branchData';
 import { AREA_AR, ADDRESS_AR } from '../branchDataAr';
@@ -6,6 +6,8 @@ import PhotoLightbox from '../components/PhotoLightbox';
 import StatusBadge from '../components/StatusBadge';
 import { TripBanner, useLocationBroadcast } from '../components/TechTrip';
 import { acceptRequest, endTrip, getMyActiveTrip } from '../trips';
+
+const RegionMap = lazy(() => import('../components/RegionMap'));
 
 // Majed reads Arabic only — this whole view is Arabic and right-to-left.
 
@@ -133,6 +135,7 @@ function MajedList({ onSelect }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading]   = useState(true);
   const [showDone, setShowDone] = useState(false);
+  const [view, setView]         = useState('list');   // 'list' | 'map'
 
   useEffect(() => {
     // All technicians share the workshop queue.
@@ -174,8 +177,28 @@ function MajedList({ onSelect }) {
     );
   };
 
+  const tabs = (
+    <div className="tabs mt16">
+      <button className={`tab-btn ${view === 'list' ? 'active' : ''}`} onClick={() => setView('list')}>📋 الأعمال</button>
+      <button className={`tab-btn ${view === 'map' ? 'active' : ''}`} onClick={() => setView('map')}>🗺️ الخريطة</button>
+    </div>
+  );
+
+  // Map: only the requests assigned to him (the list above is already just those).
+  if (view === 'map') {
+    return (
+      <div>
+        {tabs}
+        <Suspense fallback={<div className="empty-state"><div className="empty-icon">⏳</div><div className="empty-title">جاري التحميل...</div></div>}>
+          <RegionMap requests={requests} onSelect={onSelect} />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
     <div>
+      {tabs}
       <div className="section-title mt16">الأعمال المسندة لك ({active.length})</div>
       {active.length > 0
         ? active.map(r => <JobCard key={r.id} req={r} />)
