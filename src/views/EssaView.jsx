@@ -29,26 +29,27 @@ export default function EssaView({ user, onLogout }) {
       </header>
 
       <div className="page">
-        <div className="tabs mt16">
-          <button className={`tab-btn ${tab === 'new' ? 'active' : ''}`} onClick={() => setTab('new')}>
-            ➕ New Request <span style={{fontSize:11}}>/ طلب جديد</span>
-          </button>
-          <button className={`tab-btn ${tab === 'requests' ? 'active' : ''}`} onClick={() => setTab('requests')}>
-            📋 My Requests <span style={{fontSize:11}}>/ طلباتي</span>
-          </button>
-          <button className={`tab-btn ${tab === 'map' ? 'active' : ''}`} onClick={() => setTab('map')}>
-            🗺️ Map <span style={{fontSize:11}}>/ الخريطة</span>
-          </button>
-          <button className={`tab-btn ${tab === 'tracking' ? 'active' : ''}`} onClick={() => setTab('tracking')}>
-            🚗 Track Technician <span style={{fontSize:11}}>/ تتبّع الفني</span>{myTrips.length > 0 && <span style={{ marginInlineStart: 6, color: '#16A34A' }}>● {myTrips.length}</span>}
-          </button>
-        </div>
+        <div style={{ height: 16 }} />
 
         {tab === 'new'      && <EssaNewRequest onSubmit={() => setTab('requests')} />}
         {tab === 'requests' && <EssaRequestList />}
         {tab === 'map'      && <EssaMap requests={requests} loaded={loaded} />}
         {tab === 'tracking' && <EssaTracking trips={myTrips} loaded={tripsLoaded && loaded} />}
       </div>
+
+      <nav className="bottom-nav" dir="rtl" aria-label="التنقل">
+        {[
+          ['new',      '➕', 'طلب جديد'],
+          ['requests', '📋', 'طلباتي'],
+          ['map',      '🗺️', 'الخريطة'],
+          ['tracking', '🚗', 'تتبّع الفني'],
+        ].map(([key, icon, label]) => (
+          <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
+            <span className="bn-icon">{icon}</span>
+            <span>{label}{key === 'tracking' && myTrips.length > 0 && <b style={{ color: '#16A34A', marginInlineStart: 4 }}>● {myTrips.length}</b>}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
