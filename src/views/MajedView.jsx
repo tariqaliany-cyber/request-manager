@@ -41,6 +41,7 @@ const backBtnStyle = {
 
 export default function MajedView({ user, onLogout }) {
   const [selected, setSelected] = useState(null);
+  const [view, setView]         = useState('list');   // bottom nav: 'list' | 'map'
   // «متوجه للفرع»: the technician's active trip, and his phone's position
   // being shared for it (kept running on every screen until he arrives).
   const [myTrip, setMyTrip]     = useState(null);
@@ -124,18 +125,25 @@ export default function MajedView({ user, onLogout }) {
       </header>
       <div className="page">
         {banner}
-        <MajedList onSelect={openJob} />
+        <MajedList view={view} onSelect={openJob} />
       </div>
+      <nav className="bottom-nav" dir="rtl" aria-label="التنقل">
+        <button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}>
+          <span className="bn-icon">📋</span><span>الأعمال</span>
+        </button>
+        <button className={view === 'map' ? 'active' : ''} onClick={() => setView('map')}>
+          <span className="bn-icon">🗺️</span><span>الخريطة</span>
+        </button>
+      </nav>
     </div>
   );
 }
 
 /* ── Job List ───────────────────────────────────────── */
-function MajedList({ onSelect }) {
+function MajedList({ view, onSelect }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading]   = useState(true);
   const [showDone, setShowDone] = useState(false);
-  const [view, setView]         = useState('list');   // 'list' | 'map'
 
   useEffect(() => {
     // All technicians share the workshop queue.
@@ -177,18 +185,10 @@ function MajedList({ onSelect }) {
     );
   };
 
-  const tabs = (
-    <div className="tabs mt16">
-      <button className={`tab-btn ${view === 'list' ? 'active' : ''}`} onClick={() => setView('list')}>📋 الأعمال</button>
-      <button className={`tab-btn ${view === 'map' ? 'active' : ''}`} onClick={() => setView('map')}>🗺️ الخريطة</button>
-    </div>
-  );
-
   // Map: only the requests assigned to him (the list above is already just those).
   if (view === 'map') {
     return (
-      <div>
-        {tabs}
+      <div style={{ marginTop: 16 }}>
         <Suspense fallback={<div className="empty-state"><div className="empty-icon">⏳</div><div className="empty-title">جاري التحميل...</div></div>}>
           <RegionMap requests={requests} onSelect={onSelect} />
         </Suspense>
@@ -198,7 +198,6 @@ function MajedList({ onSelect }) {
 
   return (
     <div>
-      {tabs}
       <div className="section-title mt16">الأعمال المسندة لك ({active.length})</div>
       {active.length > 0
         ? active.map(r => <JobCard key={r.id} req={r} />)
