@@ -11,9 +11,7 @@ export default function EssaView({ user, onLogout }) {
   const [tab, setTab] = useState('new');
   const { requests, loaded } = useEssaRequests();
   const { trips, loaded: tripsLoaded } = useActiveTrips();
-  // Only the technicians heading to Essa's own requests.
-  const mine = new Set(requests.map(r => r.id));
-  const myTrips = trips.filter(t => mine.has(t.request.id));
+  const myTrips = trips;
 
   return (
     <div>
@@ -55,14 +53,15 @@ export default function EssaView({ user, onLogout }) {
   );
 }
 
-/* ── Essa's requests, kept fresh (shared by the map and tracking tabs) ── */
+/* ── All requests (Tariq opens most of them on Essa's behalf), kept fresh —
+   shared by the map and tracking tabs ── */
 function useEssaRequests() {
   const [requests, setRequests] = useState([]);
   const [loaded, setLoaded]     = useState(false);
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const list = await getRequestListItems({ createdBy: 'essa' });
+      const list = await getRequestListItems();
       if (alive) { setRequests(list); setLoaded(true); }
     };
     load();
