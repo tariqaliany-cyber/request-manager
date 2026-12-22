@@ -1,11 +1,19 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createRequest, getRequestListItems, getRequestById, compressImage, STATUS, formatDate, photoSrc, logActivity } from '../storage';
 import { BRANCHES, branchLabel, locationLinkFor } from '../branchData';
 import PhotoLightbox from '../components/PhotoLightbox';
 import StatusBadge from '../components/StatusBadge';
+import { TrackingView, useActiveTrips } from '../components/LiveTracking';
+
+const RegionMap = lazy(() => import('../components/RegionMap'));
 
 export default function EssaView({ user, onLogout }) {
   const [tab, setTab] = useState('new');
+  const { requests, loaded } = useEssaRequests();
+  const { trips, loaded: tripsLoaded } = useActiveTrips();
+  // Only the technicians heading to Essa's own requests.
+  const mine = new Set(requests.map(r => r.id));
+  const myTrips = trips.filter(t => mine.has(t.request.id));
 
   return (
     <div>
@@ -30,12 +38,62 @@ export default function EssaView({ user, onLogout }) {
           <button className={`tab-btn ${tab === 'requests' ? 'active' : ''}`} onClick={() => setTab('requests')}>
             📋 My Requests <span style={{fontSize:11}}>/ طلباتي</span>
           </button>
+          <button className={`tab-btn ${tab === 'map' ? 'active' : ''}`} onClick={() => setTab('map')}>
+            🗺️ Map <span style={{fontSize:11}}>/ الخريطة</span>
+          </button>
+          <button className={`tab-btn ${tab === 'tracking' ? 'active' : ''}`} onClick={() => setTab('tracking')}>
+            🚗 Track Technician <span style={{fontSize:11}}>/ تتبّع الفني</span>{myTrips.length > 0 && <span style={{ marginInlineStart: 6, color: '#16A34A' }}>● {myTrips.length}</span>}
+          </button>
         </div>
 
         {tab === 'new'      && <EssaNewRequest onSubmit={() => setTab('requests')} />}
         {tab === 'requests' && <EssaRequestList />}
+        {tab === 'map'      && <EssaMap requests={requests} loaded={loaded} />}
+        {tab === 'tracking' && <EssaTracking trips={myTrips} loaded={tripsLoaded && loaded} />}
       </div>
     </div>
+  );
+}
+
+/* ── Essa's requests, kept fresh (shared by the map and tracking tabs) ── */
+function useEssaRequests() {
+  const [requests, setRequests] = useState([]);
+  const [loaded, setLoaded]     = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      const list = await getRequestListItems({ createdBy: 'essa' });
+      if (alive) { setRequests(list); setLoaded(true); }
+    };
+    load();
+    const id = setInterval(load, 15000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+  return { requests, loaded };
+}
+
+/* ── Interactive map of his requests ────────────────── */
+function EssaMap({ requests, loaded }) {
+  const [selected, setSelected] = useState(null);
+  if (selected) return <EssaRequestDetail req={selected} onBack={() => setSelected(null)} />;
+  if (!loaded) return <div className="empty-state"><div className="empty-icon">⏳</div><div className="empty-title">Loading...</div></div>;
+  return (
+    <Suspense fallback={<div className="empty-state"><div className="empty-icon">⏳</div><div className="empty-title">Loading...</div></div>}>
+      <RegionMap hero requests={requests} onSelect={setSelected} />
+    </Suspense>
+  );
+}
+
+/* ── Live tracking of the technician on his way ─────── */
+function EssaTracking({ trips, loaded }) {
+  const [selected, setSelected] = useState(null);
+  if (selected) return <EssaRequestDetail req={selected} onBack={() => setSelected(null)} />;
+  return (
+    <TrackingView
+      trips={trips}
+      loaded={loaded}
+      onOpenRequest={async (id) => { const r = await getRequestById(id); if (r) setSelected(r); }}
+    />
   );
 }
 
