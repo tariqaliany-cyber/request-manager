@@ -349,7 +349,7 @@ function EssaRequestList() {
 
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
-    setRequests(await getRequestListItems({ createdBy: 'essa' }));
+    setRequests(await getRequestListItems());
     if (!silent) setLoading(false);
   };
 
