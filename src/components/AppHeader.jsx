@@ -3,7 +3,7 @@
  * with one component, shown/hidden per breakpoint via CSS (.app-header-mobile
  * / .app-header-desktop) rather than duplicating the JSX twice.
  */
-export default function AppHeader({ title, user, onLogout, onNewRequest, showBack, onBack, onOpenDrawer }) {
+export default function AppHeader({ title, user, onLogout, onNewRequest, showBack, onBack }) {
   return (
     <>
       {/* Mobile header */}
@@ -20,7 +20,6 @@ export default function AppHeader({ title, user, onLogout, onNewRequest, showBac
         ) : (
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <button className="drawer-toggle-btn" onClick={onOpenDrawer} aria-label="Menu">☰</button>
               <img src="/herfy-logo.png" alt="Herfy" style={{ height: 36, width: 'auto', display: 'block' }} />
               <div>
                 <div className="header-title">Admin / لوحة التحكم</div>

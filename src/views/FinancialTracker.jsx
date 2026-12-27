@@ -278,10 +278,10 @@ function Tracker({ store, onOpenRequest }) {
 
           {lines.length > 0 && (
             <div className="ft-selbar">
-              <span><b>{lines.length}</b> selected · <b>{sar(soaTotal(lines))}</b></span>
+              <span><b>{lines.length}</b> selected<span className="ft-dotsep"> · </span><b>{sar(soaTotal(lines))}</b></span>
               <span className="ft-selbar-b">
-                <button className="ft-btn" onClick={() => setTab('soa')}>Preview statement</button>
-                <button className="ft-btn ft-primary" onClick={makePdf}>Generate SOA PDF</button>
+                <button className="ft-btn" onClick={() => setTab('soa')}>Preview<span className="ft-long"> statement</span></button>
+                <button className="ft-btn ft-primary" onClick={makePdf}><span className="ft-long">Generate </span>SOA PDF</button>
               </span>
             </div>
           )}

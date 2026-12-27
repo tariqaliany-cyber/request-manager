@@ -156,7 +156,7 @@ td.num .ft-in { text-align: right; }
   .ft-bar { align-items: stretch; } .ft-tabs { display: flex; width: 100%; } .ft-tabs button { flex: 1; min-height: 40px; }
   .ft-actions { width: 100%; } .ft-actions .ft-btn { flex: 1 1 auto; min-height: 42px; }
   .ft-filters input[type=search] { flex-basis: 100%; max-width: none; } .ft-filters input[type=search], .ft-filters select, .ft-field input, .ft-field select { font-size: 16px; } .ft-filters select { flex: 1 1 calc(50% - 7px); order: 1; } .ft-filters .ft-check { order: 2; } .ft-count { order: 3; }
-  .ft-selbar { flex-direction: column; align-items: stretch; gap: 8px; } .ft-selbar-b .ft-btn { flex: 1; min-height: 44px; } .ft-root { padding-bottom: 130px; } .ft-toast { bottom: 120px; }
+  .ft-selbar .ft-long, .ft-selbar .ft-dotsep { display: none; } .ft-selbar > span:first-child b:last-child { display: block; font-size: 15px; } .ft-selbar-b .ft-btn { min-height: 42px; padding: 0 14px; }
   .ft-scrim { padding: 0; align-items: flex-end; } .ft-modal, .side .ft-modal { width: 100%; max-height: 94dvh; border-radius: 16px 16px 0 0; } .ft-scrim.side { align-items: flex-end; } .ft-modal-b { padding: 14px 14px 24px; }
   .ft-imp-sum { grid-template-columns: repeat(3, 1fr); }
 }
@@ -203,3 +203,6 @@ td.num .ft-in { text-align: right; }
 .ft-c-cost .ft-vdot { display: flex; align-items: center; justify-content: center; position: absolute; right: 0; top: 0; width: 32px; height: 100%; }
 .ft-vdot:hover i { border-color: #D8392B; }
 .ft-mvend { position: absolute; right: 12px; bottom: 10px; z-index: 1; } .ft-vdot.text { display: flex; align-items: center; gap: 6px; font-size: 11.5px; min-height: 36px; max-width: 104px; text-align: left; line-height: 1.2; color: var(--mute); } .ft-vdot.text i { flex: none; } .ft-vdot.text.due { color: #A32D20; font-weight: 700; }
+
+/* Above the phone tabs */
+@media (max-width: 1023px) { .ft-selbar { bottom: var(--tabs-h, 0px); padding-top: 8px; padding-bottom: 8px; } .ft-root { padding-bottom: 72px; } .ft-toast { bottom: calc(var(--tabs-h, 0px) + 74px); } }

@@ -18,14 +18,13 @@ const STATUS_FILTERS = [
  */
 /*
  * Desktop: always the narrow icon rail — each item's name shows beside it on
- * hover (data-tip, styled in styles.css). Phone: the drawer shows full labels.
+ * hover (data-tip, styled in styles.css). Phone: hidden; see MobileTabs.
  */
-export default function AppSidebar({ user, showFinance, onLogout, activeFilter, onFilter, onNewRequest, unreadCount, drawerOpen, onCloseDrawer }) {
-  const collapsed = !drawerOpen;
+export default function AppSidebar({ user, showFinance, onLogout, activeFilter, onFilter, onNewRequest, unreadCount }) {
+  const collapsed = true;
   return (
     <>
-      {drawerOpen && <div className="sidebar-scrim" onClick={onCloseDrawer} />}
-      <aside className={`tariq-sidebar ${collapsed ? 'collapsed' : ''} ${drawerOpen ? 'drawer-open' : ''}`}>
+      <aside className="tariq-sidebar collapsed">
         <div className="sidebar-brand" data-tip={collapsed ? 'ALTASES · مدير الصيانة' : undefined}>
           <AltasesMark size={collapsed ? 30 : 34} style={{ marginBottom: collapsed ? 0 : 12 }} />
           {!collapsed && (

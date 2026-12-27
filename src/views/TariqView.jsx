@@ -3,6 +3,7 @@ import { getRequestListItems, getRequestById, createRequest, getRecentNotificati
 import { getBranchInfo, BRANCHES, branchLabel } from '../branchData';
 import AppSidebar from '../components/AppSidebar';
 import AppHeader from '../components/AppHeader';
+import MobileTabs from '../components/MobileTabs';
 import StatusBadge from '../components/StatusBadge';
 import TariqRequestDetail from './TariqRequestDetail';
 import { isFinanceOwner } from '../finance/store';
@@ -44,7 +45,6 @@ export default function TariqView({ user, onLogout }) {
   const [filter, setFilter]             = useState('all');
   const [unreadCount, setUnreadCount]   = useState(0);
   const [newReqMode, setNewReqMode]     = useState(false);
-  const [drawerOpen, setDrawerOpen]     = useState(false);
   const refresh = () => setTick(n => n + 1);
 
   // Financial Tracker: hidden until the database confirms this is the owner's account.
@@ -55,7 +55,7 @@ export default function TariqView({ user, onLogout }) {
     return () => { alive = false; };
   }, [user]);
 
-  const openNewRequest = () => { setNewReqMode(true); setSelected(null); setDrawerOpen(false); };
+  const openNewRequest = () => { setNewReqMode(true); setSelected(null); };
   const closeNewRequest = (created) => {
     setNewReqMode(false);
     if (created) { setSelected(created); refresh(); }
@@ -65,7 +65,7 @@ export default function TariqView({ user, onLogout }) {
     setFilter(f);
     setSelected(null);
     setNewReqMode(false);
-    setDrawerOpen(false);
+    window.scrollTo(0, 0);
   };
 
   // Topbar title based on current view
@@ -96,9 +96,10 @@ export default function TariqView({ user, onLogout }) {
         onFilter={handleFilter}
         onNewRequest={openNewRequest}
         unreadCount={unreadCount}
-        drawerOpen={drawerOpen}
-        onCloseDrawer={() => setDrawerOpen(false)}
       />
+      {!newReqMode && (
+        <MobileTabs user={user} showFinance={financeOk} activeFilter={selected ? '' : filter} onFilter={handleFilter} unreadCount={unreadCount} />
+      )}
 
       {/* ── Main content area (beside the icon rail) ── */}
       <div className="tariq-main sidebar-collapsed">
@@ -110,7 +111,6 @@ export default function TariqView({ user, onLogout }) {
           onNewRequest={openNewRequest}
           showBack={showBack}
           onBack={() => { setSelected(null); setNewReqMode(false); refresh(); }}
-          onOpenDrawer={() => setDrawerOpen(true)}
         />
 
         {/* Page content */}
