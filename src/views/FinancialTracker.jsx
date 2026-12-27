@@ -20,7 +20,7 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riy
 const statusName = (k) => FIN_STATUS[k].en;
 
 // Same columns, names and order as the workbook's Project sheet, including the ones it
-// keeps hidden. The app's own columns are Visit # and those after "Signed".
+// keeps hidden. The app's own columns are Visit # and those after "Due"; its Signed column is left out.
 const COLUMNS = [
   { k: 'seq',         label: '#',              sort: r => r.job?.seq },
   { k: 'branch',      label: 'Branch Number',  sort: r => r.branch.padStart(8, '0') },
@@ -40,7 +40,6 @@ const COLUMNS = [
   { k: 'p70',         label: '70%',            num: true, sort: r => r.profitAsEntered },
   { k: 'receiving',   label: 'Work Receiving', sort: r => r.job?.work_receiving || null },
   { k: 'due',         label: 'Due',            sort: r => r.dueDate },
-  { k: 'signed',      label: 'Signed',         sort: r => r.job?.signed || null },
   { k: 'pr',          label: 'PR number', app: true, sort: r => r.invoice?.pr_number },
   { k: 'po',          label: 'PO number', app: true, sort: r => r.invoice?.po_number },
   { k: 'received',    label: 'Received', app: true, num: true, sort: r => r.invoice ? r.received : null },
@@ -444,7 +443,6 @@ function Row({ vendorTap, pickStatus, r, checked, toggle, open, update, setInvoi
     p70: () => <td className="num">{plain(known(px) ? r2(px * 7 / 10) : null)}</td>,
     receiving: () => <td>{j && <SignSelect value={j.work_receiving} label="Work receiving" onSave={v => update('job', j.id, { work_receiving: v })} />}</td>,
     due: () => <td>{j || inv ? cell(r.dueDate, 'date', 'due date', v => setOnRow(r, { due_date: v }), dayMonthYear(r.dueDate)) : null}</td>,
-    signed: () => <td>{j && <SignSelect value={j.signed} label="Signed" extra={['FREE']} onSave={v => update('job', j.id, { signed: v })} />}</td>,
     visit: () => <td>{job('visit_no', 'text', 'visit number')}</td>,
     pr: () => <td>{invc(inv?.pr_number, 'text', 'PR number', v => update('invoice', inv.id, { pr_number: v }))}</td>,
     po: () => <td>{invc(inv?.po_number, 'text', 'PO number', v => update('invoice', inv.id, { po_number: v }))}</td>,
@@ -471,7 +469,7 @@ function MobileCard({ vendorTap, pickStatus, r, checked, toggle, open }) {
         <span className="ft-mtop"><b>{j?.seq ? <small>#{j.seq}</small> : null} {branchLabel(r.branch)}{r.visit && <small> · Visit {r.visit}</small>}</b></span>
         <span className="ft-mmeta">
           {inv ? <span className={r.red ? 'ft-redno' : ''}>Invoice {inv.invoice_no}</span> : <span>{r.noCharge ? 'No charge' : 'No invoice'}</span>}<Todo r={r} />
-          {r.open && r.report && <span>{r.report}</span>}{r.vendor && <span>{r.vendor}</span>}{j?.signed && <span>{j.signed}</span>}
+          {r.open && r.report && <span>{r.report}</span>}{r.vendor && <span>{r.vendor}</span>}
           {r.completionDate ? <span>Done {r.completionDate}</span> : r.requestDate && <span>Requested {r.requestDate}</span>}
         </span>
         {inv && <span className="ft-mnums">
