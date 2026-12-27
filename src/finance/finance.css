@@ -53,7 +53,6 @@
 .ft-table tbody tr.todo td.ft-c-check { box-shadow: inset 4px 0 0 #D97757; }
 .ft-table tr.todo .ft-cell i, .ft-table tr.todo .ft-na { color: #9A6A54; }
 .ft-todo { display: inline-block; background: #D97757; color: #2B1810; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700; margin-right: 10px; }
-.ft-linkreq { color: #8A3D1A !important; text-decoration: underline; text-underline-offset: 3px; }
 .ft-mcard.todo { background: #F8DACB; border-color: #D97757; border-left-width: 5px; }
 .ft-reqline { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--beige); border-radius: 8px; padding: 8px 12px; }
 .ft-c-check { width: 44px; min-width: 44px; text-align: center !important; font-size: 11px; left: 0; position: sticky !important; z-index: 1; }

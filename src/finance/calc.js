@@ -90,8 +90,8 @@ function invoiceRows(invoice, jobs, payments) {
   return list.map(j => makeRow(j, group, j ? share(j) : total, paid.get(j), vat));
 }
 
-// Jobs not marked complete in the tracker follow their maintenance request: its
-// number is the service report number, and closing it completes the job here.
+// Jobs not marked complete in the tracker follow their maintenance request: 
+// closing the request completes the job here and gives its completion date.
 export function fromRequest(job) {
   const q = job && job.job_status !== 'complete' ? job.request : null;
   const closed = q?.status === 'completed';
@@ -99,7 +99,7 @@ export function fromRequest(job) {
     request: job?.request || null,
     complete: job?.job_status === 'complete' || closed,
     closedByRequest: closed,
-    report: job?.report_number || q?.id || '',
+    report: job?.report_number || '',      // only what was entered or imported, never the request's own id
     completionDate: job?.completion_date || (closed ? q.closed_on || null : null),
   };
 }

@@ -101,7 +101,7 @@ function Job({ j, onOpenRequest, multi, saveAmount, requests, update, remove, ha
         <Field label="Vendor" value={j.vendor} onSave={v => save({ vendor: v })} />
         <Field label="Request date" type="date" value={j.request_date} onSave={v => save({ request_date: v })} />
         <Field label="Completion date" type="date" value={live.completionDate} onSave={v => save({ completion_date: v })} />
-        <Field label="Service report number" value={live.report} onSave={v => save({ report_number: v })} />
+        <Field label="Service report number" value={j.report_number} onSave={v => save({ report_number: v })} />
         {multi && <Field label="Amount incl. VAT (SAR)" type="money" value={j.amount} onSave={saveAmount} />}
         <Field label="Vendor cost (SAR)" type="money" value={j.vendor_cost} onSave={v => save({ vendor_cost: v })} />
         <label className="ft-field"><span>VAT in vendor cost</span>
@@ -114,7 +114,7 @@ function Job({ j, onOpenRequest, multi, saveAmount, requests, update, remove, ha
       </div>
       <label className="ft-check"><input type="checkbox" checked={live.complete} disabled={live.closedByRequest} onChange={e => save({ job_status: e.target.checked ? 'complete' : null })} /> Job complete{live.closedByRequest ? ' (its request is closed)' : ''}</label>
       {q && <div className="ft-reqline"><span>Request: <b>{STATUS[q.status]?.en || q.status}</b>{q.closed_on ? `, closed ${q.closed_on}` : ''}</span>{onOpenRequest && <button className="ft-btn" onClick={() => onOpenRequest(q.id)}>Open request</button>}</div>}
-      {!q && !live.complete && <p className="ft-hint">Choose the maintenance request above. Its service report number and closing date will then fill in by themselves.</p>}
+      {!q && !live.complete && <p className="ft-hint">Choose the maintenance request above. Its closing date will then fill in by itself.</p>}
       {j.notes && <p className="ft-hint">{j.notes}</p>}
       <div className="ft-job-a">
         {hasInvoice && multi && <button className="ft-link" onClick={() => save({ invoice_id: null })}>Unlink from invoice</button>}

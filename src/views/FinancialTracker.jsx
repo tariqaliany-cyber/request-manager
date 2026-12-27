@@ -313,7 +313,7 @@ function Row({ r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnR
       <td className="ft-c-branch"><button className="ft-cell ft-open" onClick={open}>{branchLabel(r.branch) || '—'}</button></td>
       <td>{job('request_date', 'date', 'request date')}</td>
       <td>{job('vendor', 'text', 'vendor')}</td>
-      <td className="ft-c-report">{r.open && !r.request && !r.report ? <button className="ft-cell ft-linkreq" onClick={open}>Link request</button> : job('report_number', 'text', 'service report number', undefined, r.report)}</td>
+      <td className="ft-c-report">{job('report_number', 'text', 'service report number')}</td>
       <td className={`ft-c-invoiceNo ${r.red ? 'red' : ''}`}>
         <Cell value={inv?.invoice_no} label="invoice number" say={say} onSave={v => setInvoiceNo(r, v)} />
         {inv && <button className="ft-flag" title={r.red ? 'Remove red highlight' : 'Highlight in red'} aria-label="Toggle red highlight" aria-pressed={r.red} onClick={() => setOnRow(r, { red_flag: !r.red })} />}
