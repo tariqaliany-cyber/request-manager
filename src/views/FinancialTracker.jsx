@@ -21,6 +21,7 @@ const statusName = (k) => FIN_STATUS[k].en;
 const COLUMNS = [
   { k: 'seq',         label: '#',              sort: r => r.job?.seq },
   { k: 'branch',      label: 'Branch',         sort: r => r.branch.padStart(8, '0') },
+  { k: 'visit',       label: 'Visit #',        sort: r => r.visit ? r.visit.replace(/\d+/g, d => d.padStart(6, '0')) : null },
   { k: 'requestDate', label: 'Request date',   sort: r => r.requestDate },
   { k: 'vendor',      label: 'Vendor',         sort: r => r.vendor.toLowerCase() || null },
   { k: 'report',      label: 'Service report', sort: r => r.report || null },
@@ -126,12 +127,12 @@ function Tracker({ store, onOpenRequest }) {
   const visible = useMemo(() => {
     const phrase = q.toLowerCase().trim().replace(/\s+/g, ' ');
     const words = phrase.split(' ').filter(Boolean);
-    const hay = (r) => [branchLabel(r.branch), r.vendor, r.report, r.job?.request_id, r.invoice?.invoice_no, r.invoice?.pr_number, r.invoice?.po_number, r.invoice?.notes,
+    const hay = (r) => [branchLabel(r.branch), r.visit, r.vendor, r.report, r.job?.request_id, r.invoice?.invoice_no, r.invoice?.pr_number, r.invoice?.po_number, r.invoice?.notes,
       r.job?.notes, known(r.amount) ? money(r.amount) + ' ' + r.amount : '', r.requestDate, r.completionDate].join(' ').toLowerCase() + ' ';
     let v = rows.filter(r => (status === 'open' ? r.open : status === 'pending' ? isPending(r) : !status || r.status === status) && (!redOnly || r.red));
     if (words.length) {
       // "Herfy 34" typed in full means that branch, not every row with a 34 somewhere in it
-      const branch = v.filter(r => branchLabel(r.branch).toLowerCase() === phrase || (/^\d+$/.test(phrase) && r.invoice?.invoice_no === phrase));
+      const branch = v.filter(r => branchLabel(r.branch).toLowerCase() === phrase || r.visit.toLowerCase() === phrase || (/^\d+$/.test(phrase) && r.invoice?.invoice_no === phrase));
       v = branch.length ? branch : v.filter(r => { const h = hay(r); return words.every(w => h.includes(w)); });
     }
     const col = COLUMNS.find(c => c.k === sort.k);
@@ -191,7 +192,7 @@ function Tracker({ store, onOpenRequest }) {
       ) : (
         <>
           <div className="ft-filters">
-            <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search branch, invoice, vendor, PR, amount…" aria-label="Search" />
+            <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search branch, visit, invoice, vendor, PR, amount…" aria-label="Search" />
             <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Payment status">
               <option value="">All statuses</option>
               <option value="open">Work not done yet ({rows.filter(r => r.open).length})</option>
@@ -311,6 +312,7 @@ function Row({ r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnR
       <td className="ft-c-check"><input type="checkbox" checked={checked && canSelect(r)} disabled={!canSelect(r)} onChange={() => toggle(r.key)} aria-label={`Include invoice ${inv?.invoice_no || ''} in statement`} /></td>
       <td className="ft-c-seq">{j?.seq ?? ''}</td>
       <td className="ft-c-branch"><button className="ft-cell ft-open" onClick={open}>{branchLabel(r.branch) || '—'}</button></td>
+      <td>{job('visit_no', 'text', 'visit number')}</td>
       <td>{job('request_date', 'date', 'request date')}</td>
       <td>{job('vendor', 'text', 'vendor')}</td>
       <td className="ft-c-report">{job('report_number', 'text', 'service report number')}</td>
@@ -338,7 +340,7 @@ function MobileCard({ r, checked, toggle, open }) {
     <div className={`ft-mcard ${checked && canSelect(r) ? 'on' : ''} ${r.open ? 'todo' : ''}`}>
       <label className="ft-mcheck"><input type="checkbox" checked={checked && canSelect(r)} disabled={!canSelect(r)} onChange={() => toggle(r.key)} aria-label={`Include invoice ${inv?.invoice_no || ''} in statement`} /></label>
       <button className="ft-mbody" onClick={open}>
-        <span className="ft-mtop"><b>{j?.seq ? <small>#{j.seq}</small> : null} {branchLabel(r.branch)}</b><Status r={r} /></span>
+        <span className="ft-mtop"><b>{j?.seq ? <small>#{j.seq}</small> : null} {branchLabel(r.branch)}{r.visit && <small> · Visit {r.visit}</small>}</b><Status r={r} /></span>
         <span className="ft-mmeta">
           {inv ? <span className={r.red ? 'ft-redno' : ''}>Invoice {inv.invoice_no}</span> : <span>{r.noCharge ? 'No charge' : 'No invoice'}</span>}<Todo r={r} />
           {r.open && r.report && <span>{r.report}</span>}{r.vendor && <span>{r.vendor}</span>}{j?.notes === 'FREE' && <span>FREE</span>}

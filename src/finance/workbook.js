@@ -253,7 +253,7 @@ export async function exportWorkbook(rows, label, statusName) {
   ws.columns = [
     ['#', 6], ['Branch Number', 18], ['Request Date', 13], ['Vendor', 14], ['Report number', 22], ['Invoice #', 10], ['Vendor cost', 14], ['Vendor cost VAT', 15],
     ['Company Invoice (incl. VAT)', 18], ['PR number', 14], ['PO number', 14], ['Status', 17], ['Received', 14], ['Outstanding', 14], ['Gross profit (excl. VAT)', 18],
-    ['Job Status', 12], ['Completion Date', 15], ['Due', 13], ['Request ID', 22], ['Notes', 24],
+    ['Job Status', 12], ['Completion Date', 15], ['Due', 13], ['Request ID', 22], ['Notes', 24], ['Visit #', 12],
   ].map(([header, width]) => ({ header, width }));
   const date = (d) => d ? new Date(d + 'T00:00:00Z') : null;
   for (const r of rows) {
@@ -263,7 +263,7 @@ export async function exportWorkbook(rows, label, statusName) {
       r.cost, r.cost !== null ? (j.vendor_cost_vat === 'none' ? 'No VAT' : 'Included') : null,
       r.amount, r.invoice?.pr_number, r.invoice?.po_number, statusName(r.status),
       r.invoice ? r.received : null, null, r.profit,
-      r.complete ? 'Complete' : null, date(r.completionDate), date(r.dueDate), j.request_id, [j.notes, r.invoice?.notes].filter(Boolean).join(' · ') || null,
+      r.complete ? 'Complete' : null, date(r.completionDate), date(r.dueDate), j.request_id, [j.notes, r.invoice?.notes].filter(Boolean).join(' · ') || null, r.visit || null,
     ]);
     if (r.invoice && r.amount !== null) x.getCell(14).value = { formula: `I${x.number}-M${x.number}`, result: r.outstanding };
     if (r.red) x.getCell(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } };
@@ -275,7 +275,7 @@ export async function exportWorkbook(rows, label, statusName) {
   tot.font = { bold: true };
   [7, 9, 13, 14, 15].forEach(c => { ws.getColumn(c).numFmt = '#,##0.00'; });
   [3, 17, 18].forEach(c => { ws.getColumn(c).numFmt = 'yyyy-mm-dd'; });
-  ws.autoFilter = { from: 'A1', to: `T${last}` };
+  ws.autoFilter = { from: 'A1', to: `U${last}` };
 
   const wp = wb.addWorksheet('Payments', { views: [{ state: 'frozen', ySplit: 1 }] });
   wp.columns = [['Invoice #', 10], ['Amount', 14], ['Paid on', 13], ['Reference', 20], ['Notes', 50]].map(([header, width]) => ({ header, width }));

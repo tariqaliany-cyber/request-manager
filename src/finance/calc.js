@@ -120,6 +120,7 @@ function makeRow(job, group, amount, received, vat = VAT) {
     open: !!job && !live.complete,                              // work still to be done
     seq: job?.seq ?? Infinity,
     branch: job?.branch_number || '',
+    visit: job?.visit_no || '',
     vendor: job?.vendor || '',
     requestDate: job?.request_date || null,
     // A job on a shared invoice may have its own due date and red mark

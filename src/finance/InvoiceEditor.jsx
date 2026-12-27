@@ -98,6 +98,7 @@ function Job({ j, onOpenRequest, multi, saveAmount, requests, update, remove, ha
       {multi && <div className="ft-job-h"><b>{j.seq ? `#${j.seq} ` : ''}{branch}</b>{known(j.amount) && Number(j.amount) === 0 && <span>No charge</span>}</div>}
       <div className="ft-grid">
         <Field label="Branch" value={j.branch_number} list="ft-branches" onSave={v => v ? save({ branch_number: v.replace(/^herfy\s*/i, '') }) : false} />
+        <Field label="Visit number" value={j.visit_no} onSave={v => save({ visit_no: v })} />
         <Field label="Vendor" value={j.vendor} onSave={v => save({ vendor: v })} />
         <Field label="Request date" type="date" value={j.request_date} onSave={v => save({ request_date: v })} />
         <Field label="Completion date" type="date" value={live.completionDate} onSave={v => save({ completion_date: v })} />
