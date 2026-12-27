@@ -206,3 +206,5 @@ td.num .ft-in { text-align: right; }
 
 /* Above the phone tabs */
 @media (max-width: 1023px) { .ft-selbar { bottom: var(--tabs-h, 0px); padding-top: 8px; padding-bottom: 8px; } .ft-root { padding-bottom: 72px; } .ft-toast { bottom: calc(var(--tabs-h, 0px) + 74px); } }
+
+.ft-stsel.ft-sign { width: 112px; } .ft-stsel.ft-sign.blank { background-color: transparent; border-color: var(--line); }

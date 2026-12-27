@@ -20,10 +20,11 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riy
 const statusName = (k) => FIN_STATUS[k].en;
 
 // Same columns, names and order as the workbook's Project sheet, including the ones it
-// keeps hidden. After "Signed" come the columns only the app has.
+// keeps hidden. The app's own columns are Visit # and those after "Signed".
 const COLUMNS = [
   { k: 'seq',         label: '#',              sort: r => r.job?.seq },
   { k: 'branch',      label: 'Branch Number',  sort: r => r.branch.padStart(8, '0') },
+  { k: 'visit',       label: 'Visit #', app: true, sort: r => r.visit ? r.visit.replace(/\d+/g, d => d.padStart(6, '0')) : null },
   { k: 'requestDate', label: 'Request Date',   sort: r => r.requestDate },
   { k: 'vendor',      label: 'Vendor',         sort: r => r.vendor.toLowerCase() || null },
   { k: 'location',    label: 'Location' },
@@ -40,7 +41,6 @@ const COLUMNS = [
   { k: 'receiving',   label: 'Work Receiving', sort: r => r.job?.work_receiving || null },
   { k: 'due',         label: 'Due',            sort: r => r.dueDate },
   { k: 'signed',      label: 'Signed',         sort: r => r.job?.signed || null },
-  { k: 'visit',       label: 'Visit #', app: true, sort: r => r.visit ? r.visit.replace(/\d+/g, d => d.padStart(6, '0')) : null },
   { k: 'pr',          label: 'PR number', app: true, sort: r => r.invoice?.pr_number },
   { k: 'po',          label: 'PO number', app: true, sort: r => r.invoice?.po_number },
   { k: 'received',    label: 'Received', app: true, num: true, sort: r => r.invoice ? r.received : null },
@@ -368,6 +368,13 @@ export function StatusSelect({ r, onPick }) {
   );
 }
 
+// Signed / Not Signed as a list. Any other text already there stays available.
+export function SignSelect({ value, label, extra = [], onSave, plain }) {
+  const options = [...new Set(['Signed', 'Not Signed', ...extra, ...(value ? [value] : [])])];
+  const cls = plain ? '' : `ft-status ft-stsel ft-sign ${value === 'Signed' ? 'st-paid' : value === 'Not Signed' ? 'st-pay' : value ? 'st-none' : 'blank'}`;
+  return <select className={cls} value={value || ''} aria-label={label} onChange={e => onSave(e.target.value || null)}><option value="">{plain ? 'Not set' : '\u00a0'}</option>{options.map(o => <option key={o}>{o}</option>)}</select>;
+}
+
 // Red = this vendor amount is still to be paid, green = paid, empty = not marked.
 function VendorDot({ r, onTap, text }) {
   if (!r.job || !(r.cost > 0)) return null;
@@ -435,9 +442,9 @@ function Row({ vendorTap, pickStatus, r, checked, toggle, open, update, setInvoi
     profitX: () => <td className="num">{plain(px)}</td>,
     p30: () => <td className="num">{plain(known(px) ? r2(px * 3 / 10) : null)}</td>,
     p70: () => <td className="num">{plain(known(px) ? r2(px * 7 / 10) : null)}</td>,
-    receiving: () => <td>{job('work_receiving', 'text', 'work receiving')}</td>,
+    receiving: () => <td>{j && <SignSelect value={j.work_receiving} label="Work receiving" onSave={v => update('job', j.id, { work_receiving: v })} />}</td>,
     due: () => <td>{j || inv ? cell(r.dueDate, 'date', 'due date', v => setOnRow(r, { due_date: v }), dayMonthYear(r.dueDate)) : null}</td>,
-    signed: () => <td>{job('signed', 'text', 'signed')}</td>,
+    signed: () => <td>{j && <SignSelect value={j.signed} label="Signed" extra={['FREE']} onSave={v => update('job', j.id, { signed: v })} />}</td>,
     visit: () => <td>{job('visit_no', 'text', 'visit number')}</td>,
     pr: () => <td>{invc(inv?.pr_number, 'text', 'PR number', v => update('invoice', inv.id, { pr_number: v }))}</td>,
     po: () => <td>{invc(inv?.po_number, 'text', 'PO number', v => update('invoice', inv.id, { po_number: v }))}</td>,
