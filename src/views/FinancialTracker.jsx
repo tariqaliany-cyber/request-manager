@@ -19,8 +19,8 @@ export const download = (blob, name) => {
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
 const statusName = (k) => FIN_STATUS[k].en;
 
-// Same columns, names and order as the workbook's Project sheet. `hide`: hidden in the
-// workbook too, shown with one tick. After "Signed" come the columns only the app has.
+// Same columns, names and order as the workbook's Project sheet, including the ones it
+// keeps hidden. After "Signed" come the columns only the app has.
 const COLUMNS = [
   { k: 'seq',         label: '#',              sort: r => r.job?.seq },
   { k: 'branch',      label: 'Branch Number',  sort: r => r.branch.padStart(8, '0') },
@@ -29,14 +29,14 @@ const COLUMNS = [
   { k: 'location',    label: 'Location' },
   { k: 'report',      label: 'Report number',  sort: r => r.report || null },
   { k: 'invoiceNo',   label: 'Invoice #',      sort: r => r.invoice?.invoice_no.padStart(10, '0') },
-  { k: 'cost',        label: 'Vendor invoice', num: true, hide: true, sort: r => r.cost },
+  { k: 'cost',        label: 'Vendor invoice', num: true, sort: r => r.cost },
   { k: 'amount',      label: 'Company Invoice', num: true, sort: r => r.amount },
   { k: 'status',      label: 'Invoice receipt', sort: r => Object.keys(FIN_STATUS).indexOf(r.status) },
   { k: 'jobStatus',   label: 'Job Status',     sort: r => (r.complete ? 0 : 1) },
   { k: 'completion',  label: 'Completion Date', sort: r => r.completionDate },
-  { k: 'profitX',     label: 'Profit',         num: true, hide: true, title: 'Company invoice minus vendor invoice, as in Excel', sort: r => r.profitAsEntered },
-  { k: 'p30',         label: '30%',            num: true, hide: true, sort: r => r.profitAsEntered },
-  { k: 'p70',         label: '70%',            num: true, hide: true, sort: r => r.profitAsEntered },
+  { k: 'profitX',     label: 'Profit',         num: true, title: 'Company invoice minus vendor invoice, as in Excel', sort: r => r.profitAsEntered },
+  { k: 'p30',         label: '30%',            num: true, sort: r => r.profitAsEntered },
+  { k: 'p70',         label: '70%',            num: true, sort: r => r.profitAsEntered },
   { k: 'receiving',   label: 'Work Receiving', sort: r => r.job?.work_receiving || null },
   { k: 'due',         label: 'Due',            sort: r => r.dueDate },
   { k: 'signed',      label: 'Signed',         sort: r => r.job?.signed || null },
@@ -45,14 +45,12 @@ const COLUMNS = [
   { k: 'po',          label: 'PO number', app: true, sort: r => r.invoice?.po_number },
   { k: 'received',    label: 'Received', app: true, num: true, sort: r => r.invoice ? r.received : null },
   { k: 'outstanding', label: 'Outstanding', app: true, num: true, sort: r => r.outstanding },
-  { k: 'profit',      label: 'Profit excl. VAT', app: true, num: true, hide: true, sort: r => r.profit },
+  { k: 'profit',      label: 'Profit excl. VAT', app: true, num: true, sort: r => r.profit },
 ];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // The workbook's date formats: 23-Apr, 28-Apr-26
 const dayMonth = (d) => d ? `${Number(d.slice(8, 10))}-${MON[Number(d.slice(5, 7)) - 1]}` : null;
 const dayMonthYear = (d, pad) => d ? `${pad ? d.slice(8, 10) : Number(d.slice(8, 10))}-${MON[Number(d.slice(5, 7)) - 1]}-${d.slice(2, 4)}` : null;
-const HIDE_KEY = 'ft-show-hidden-columns';
-const readShow = () => { try { return localStorage.getItem(HIDE_KEY) === '1'; } catch { return false; } };
 
 export default function FinancialTracker({ user, onOpenRequest, store = supabaseStore }) {
   // Defence in depth: the parent already gates this, and the database refuses anyone else.
@@ -72,9 +70,6 @@ function Tracker({ store, onOpenRequest }) {
   const [status, setStatus] = useState('');
   const [redOnly, setRedOnly] = useState(false);
   const [sort, setSort] = useState({ k: null, dir: 1 });
-  const [showAll, setShowAll] = useState(readShow);  // the columns the workbook keeps hidden
-  const cols = useMemo(() => COLUMNS.filter(c => showAll || !c.hide), [showAll]);
-  const flipCols = () => setShowAll(v => { try { localStorage.setItem(HIDE_KEY, v ? '0' : '1'); } catch { /* this visit only */ } return !v; });
   const timer = useRef();
 
   const say = useCallback((text, bad) => { clearTimeout(timer.current); setToast({ text, bad }); timer.current = setTimeout(() => setToast(null), bad ? 6000 : 2200); }, []);
@@ -238,7 +233,6 @@ function Tracker({ store, onOpenRequest }) {
             </select>
             <label className="ft-check"><input type="checkbox" checked={redOnly} onChange={e => setRedOnly(e.target.checked)} /> Red only</label>
             <label className="ft-check"><input type="checkbox" checked={allPending} onChange={() => setSelected(allPending ? new Set() : pendingIds)} /> Select all pending ({pendingIds.size})</label>
-            <label className="ft-check ft-colcheck"><input type="checkbox" checked={showAll} onChange={flipCols} /> Vendor invoice and profit columns</label>
             <select className="ft-sort-m" aria-label="Sort" value={sort.k ? `${sort.k}:${sort.dir}` : ''} onChange={e => { const [k, d] = e.target.value.split(':'); setSort({ k: k || null, dir: Number(d) || 1 }); }}>
               <option value="">Workbook order</option>
               <option value="requestDate:-1">Newest first</option><option value="outstanding:-1">Largest outstanding</option><option value="due:1">Due soonest</option><option value="branch:1">Branch</option>
@@ -250,14 +244,14 @@ function Tracker({ store, onOpenRequest }) {
             <table className="ft-table">
               <thead><tr>
                 <th className="ft-c-check" aria-label="Include in statement">SOA</th>
-                {cols.map(c => (
+                {COLUMNS.map(c => (
                   <th key={c.k} className={`${c.num ? 'num' : ''} ${c.app ? 'app' : ''} ft-c-${c.k}`} title={c.title} aria-sort={sort.k === c.k ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}>
                     <button disabled={!c.sort} onClick={() => setSort(s => s.k !== c.k ? { k: c.k, dir: 1 } : s.dir > 0 ? { k: c.k, dir: -1 } : { k: null, dir: 1 })}>{c.label}<i>{sort.k === c.k ? (sort.dir > 0 ? '▲' : '▼') : ''}</i></button>
                   </th>
                 ))}
               </tr></thead>
               <tbody>
-                {visible.map(r => <Row key={r.key} cols={cols} pickStatus={pickStatus} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} update={update} setAmount={setAmount} setOnRow={setOnRow} setInvoiceNo={setInvoiceNo} say={say} />)}
+                {visible.map(r => <Row key={r.key} pickStatus={pickStatus} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} update={update} setAmount={setAmount} setOnRow={setOnRow} setInvoiceNo={setInvoiceNo} say={say} />)}
               </tbody>
             </table>
           </div>
@@ -372,7 +366,7 @@ function PartialDialog({ row, onClose, onSave }) {
   );
 }
 
-function Row({ cols, pickStatus, r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnRow, say }) {
+function Row({ pickStatus, r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnRow, say }) {
   const j = r.job, inv = r.invoice;
   const cell = (value, type, label, onSave, show) => <Cell value={value} type={type} show={show} label={label} say={say} onSave={v => onSave(v === '' ? null : v)} />;
   const job = (field, type, label, show, value = j?.[field]) => j ? cell(value, type, label, v => update('job', j.id, { [field]: v }), show) : <span className="ft-na" />;
@@ -412,7 +406,7 @@ function Row({ cols, pickStatus, r, checked, toggle, open, update, setInvoiceNo,
   return (
     <tr className={`${checked && canSelect(r) ? 'on' : ''} ${r.open ? 'todo' : ''}`}>
       <td className="ft-c-check"><input type="checkbox" checked={checked && canSelect(r)} disabled={!canSelect(r)} onChange={() => toggle(r.key)} aria-label={`Include invoice ${inv?.invoice_no || ''} in statement`} /></td>
-      {cols.map(c => <Fragment key={c.k}>{td[c.k]()}</Fragment>)}
+      {COLUMNS.map(c => <Fragment key={c.k}>{td[c.k]()}</Fragment>)}
     </tr>
   );
 }
@@ -432,6 +426,7 @@ function MobileCard({ pickStatus, r, checked, toggle, open }) {
         </span>
         {inv && <span className="ft-mnums">
           <span><em>Invoice</em>{money(r.amount)}</span><span><em>Received</em>{money(r.received)}</span><span className="out"><em>Outstanding</em>{money(r.outstanding)}</span>
+          <span><em>Vendor invoice</em>{money(r.cost)}</span><span className={r.profitAsEntered < 0 ? 'neg' : ''}><em>Profit</em>{money(r.profitAsEntered)}</span>
         </span>}
       </button>
     </div>

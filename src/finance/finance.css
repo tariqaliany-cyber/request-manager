@@ -195,4 +195,3 @@ td.num .ft-in { text-align: right; }
 .ft-map { display: block; padding: 8px 10px; color: #8A3D1A; text-decoration: underline; text-underline-offset: 3px; }
 .ft-table .ft-na.has { color: inherit; } .ft-table .ft-na.neg { color: #A32D20; }
 .ft-table .ft-todo { margin-right: 0; }
-@media (max-width: 1023px) { .ft-colcheck { display: none; } }
