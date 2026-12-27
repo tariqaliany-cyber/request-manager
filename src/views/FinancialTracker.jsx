@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { canAccessFinance } from '../storage';
+import { canAccessFinance, STATUS as REQUEST_STATUS } from '../storage';
 import { BRANCHES, branchLabel } from '../branchData';
 import { supabaseStore } from '../finance/store';
 import { buildRows, totals, FIN_STATUS, money, sar, known, parseMoney, isPending, canSelect, soaLines, soaTotal, r2 } from '../finance/calc';
@@ -37,13 +37,13 @@ const COLUMNS = [
   { k: 'due',         label: 'Due date',       sort: r => r.dueDate },
 ];
 
-export default function FinancialTracker({ user, store = supabaseStore }) {
+export default function FinancialTracker({ user, onOpenRequest, store = supabaseStore }) {
   // Defence in depth: the parent already gates this, and the database refuses anyone else.
   if (!canAccessFinance(user)) return null;
-  return <Tracker store={store} />;
+  return <Tracker store={store} onOpenRequest={onOpenRequest} />;
 }
 
-function Tracker({ store }) {
+function Tracker({ store, onOpenRequest }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
@@ -128,7 +128,7 @@ function Tracker({ store }) {
     const words = phrase.split(' ').filter(Boolean);
     const hay = (r) => [branchLabel(r.branch), r.vendor, r.report, r.job?.request_id, r.invoice?.invoice_no, r.invoice?.pr_number, r.invoice?.po_number, r.invoice?.notes,
       r.job?.notes, known(r.amount) ? money(r.amount) + ' ' + r.amount : '', r.requestDate, r.completionDate].join(' ').toLowerCase() + ' ';
-    let v = rows.filter(r => (status === 'pending' ? isPending(r) : !status || r.status === status) && (!redOnly || r.red));
+    let v = rows.filter(r => (status === 'open' ? r.open : status === 'pending' ? isPending(r) : !status || r.status === status) && (!redOnly || r.red));
     if (words.length) {
       // "Herfy 34" typed in full means that branch, not every row with a 34 somewhere in it
       const branch = v.filter(r => branchLabel(r.branch).toLowerCase() === phrase || (/^\d+$/.test(phrase) && r.invoice?.invoice_no === phrase));
@@ -194,6 +194,7 @@ function Tracker({ store }) {
             <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search branch, invoice, vendor, PR, amount…" aria-label="Search" />
             <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Payment status">
               <option value="">All statuses</option>
+              <option value="open">Work not done yet ({rows.filter(r => r.open).length})</option>
               <option value="pending">Pending for statement</option>
               {Object.entries(FIN_STATUS).map(([k, s]) => <option key={k} value={k}>{s.en} ({rows.filter(r => r.status === k).length})</option>)}
             </select>
@@ -239,7 +240,7 @@ function Tracker({ store }) {
         </>
       )}
 
-      {openRow && <InvoiceEditor key={openRow.key} row={openRow} setAmount={setAmount} setOnRow={setOnRow} requests={data.requests} onClose={() => setOpen(null)} update={update} insert={insert} remove={remove} setInvoiceNo={setInvoiceNo} />}
+      {openRow && <InvoiceEditor key={openRow.key} row={openRow} onOpenRequest={onOpenRequest} setAmount={setAmount} setOnRow={setOnRow} requests={data.requests} onClose={() => setOpen(null)} update={update} insert={insert} remove={remove} setInvoiceNo={setInvoiceNo} />}
       {dialog === 'import' && <ImportDialog data={data} branchExists={b => BRANCHES.some(x => x.num === b)} store={store} onClose={() => setDialog(null)}
         onDone={async (n) => { const d = await load(); setDialog(null); if (d) setSelected(new Set(buildRows(d).filter(isPending).map(r => r.key))); say(`Imported ${n.jobs} jobs and ${n.invoices} invoices`); }} />}
       {dialog === 'requests' && <AddRequests data={data} onClose={() => setDialog(null)} onAdd={async (list) => {
@@ -279,6 +280,9 @@ function Card({ label, value, sub, strong }) {
 
 export const Status = ({ r }) => <span className={`ft-status ${FIN_STATUS[r.status].cls}`}>{FIN_STATUS[r.status].en}</span>;
 
+// Where the maintenance request stands, on jobs still to be done.
+const Todo = ({ r }) => r.open ? <small className="ft-todo">{r.request ? REQUEST_STATUS[r.request.status]?.en || r.request.status : 'No request'}</small> : null;
+
 // Click a cell, type, Enter or click away to save, Esc to cancel.
 function Cell({ value, show, type = 'text', onSave, say, label, className = '' }) {
   const [edit, setEdit] = useState(false);
@@ -299,17 +303,17 @@ function Cell({ value, show, type = 'text', onSave, say, label, className = '' }
 function Row({ r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnRow, say }) {
   const j = r.job, inv = r.invoice;
   const cell = (value, type, label, onSave, show) => <Cell value={value} type={type} show={show} label={label} say={say} onSave={v => onSave(v === '' ? null : v)} />;
-  const job = (field, type, label, show) => j ? cell(j[field], type, label, v => update('job', j.id, { [field]: v }), show) : <span className="ft-na">—</span>;
+  const job = (field, type, label, show, value = j?.[field]) => j ? cell(value, type, label, v => update('job', j.id, { [field]: v }), show) : <span className="ft-na">—</span>;
   const invc = (value, type, label, onSave, show) => inv ? cell(value, type, label, onSave, show) : <span className="ft-na" title="Enter an invoice number first">{show ?? '—'}</span>;
   const m = (v) => known(v) ? money(v) : null;
   return (
-    <tr className={checked && canSelect(r) ? 'on' : ''}>
+    <tr className={`${checked && canSelect(r) ? 'on' : ''} ${r.open ? 'todo' : ''}`}>
       <td className="ft-c-check"><input type="checkbox" checked={checked && canSelect(r)} disabled={!canSelect(r)} onChange={() => toggle(r.key)} aria-label={`Include invoice ${inv?.invoice_no || ''} in statement`} /></td>
       <td className="ft-c-seq">{j?.seq ?? ''}</td>
       <td className="ft-c-branch"><button className="ft-cell ft-open" onClick={open}>{branchLabel(r.branch) || '—'}</button></td>
       <td>{job('request_date', 'date', 'request date')}</td>
       <td>{job('vendor', 'text', 'vendor')}</td>
-      <td className="ft-c-report">{job('report_number', 'text', 'service report number')}</td>
+      <td className="ft-c-report">{r.open && !r.request && !r.report ? <button className="ft-cell ft-linkreq" onClick={open}>Link request</button> : job('report_number', 'text', 'service report number', undefined, r.report)}</td>
       <td className={`ft-c-invoiceNo ${r.red ? 'red' : ''}`}>
         <Cell value={inv?.invoice_no} label="invoice number" say={say} onSave={v => setInvoiceNo(r, v)} />
         {inv && <button className="ft-flag" title={r.red ? 'Remove red highlight' : 'Highlight in red'} aria-label="Toggle red highlight" aria-pressed={r.red} onClick={() => setOnRow(r, { red_flag: !r.red })} />}
@@ -318,11 +322,11 @@ function Row({ r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnR
       <td className="num">{invc(r.amount, 'money', 'invoice amount', v => setAmount(r, v), m(r.amount))}</td>
       <td>{invc(inv?.pr_number, 'text', 'PR number', v => update('invoice', inv.id, { pr_number: v }))}</td>
       <td>{invc(inv?.po_number, 'text', 'PO number', v => update('invoice', inv.id, { po_number: v }))}</td>
-      <td><Status r={r} />{r.noCharge && <small className="ft-nc">No charge</small>}{j?.notes === 'FREE' && <small className="ft-nc">FREE</small>}</td>
+      <td><Status r={r} /><Todo r={r} />{r.noCharge && <small className="ft-nc">No charge</small>}{j?.notes === 'FREE' && <small className="ft-nc">FREE</small>}</td>
       <td className="num">{inv ? <button className="ft-cell" onClick={open} title="Payments">{money(r.received)}</button> : <span className="ft-na">—</span>}</td>
       <td className="num ft-strong">{m(r.outstanding) || <span className="ft-na">—</span>}</td>
       <td className={`num ${r.profit < 0 ? 'neg' : ''}`}>{m(r.profit) || <span className="ft-na" title={inv ? 'Needs both amounts' : ''}>—</span>}</td>
-      <td>{job('completion_date', 'date', 'completion date')}</td>
+      <td>{job('completion_date', 'date', 'completion date', undefined, r.completionDate)}</td>
       <td>{invc(r.dueDate, 'date', 'due date', v => setOnRow(r, { due_date: v }))}</td>
     </tr>
   );
@@ -331,13 +335,13 @@ function Row({ r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnR
 function MobileCard({ r, checked, toggle, open }) {
   const inv = r.invoice, j = r.job;
   return (
-    <div className={`ft-mcard ${checked && canSelect(r) ? 'on' : ''}`}>
+    <div className={`ft-mcard ${checked && canSelect(r) ? 'on' : ''} ${r.open ? 'todo' : ''}`}>
       <label className="ft-mcheck"><input type="checkbox" checked={checked && canSelect(r)} disabled={!canSelect(r)} onChange={() => toggle(r.key)} aria-label={`Include invoice ${inv?.invoice_no || ''} in statement`} /></label>
       <button className="ft-mbody" onClick={open}>
         <span className="ft-mtop"><b>{j?.seq ? <small>#{j.seq}</small> : null} {branchLabel(r.branch)}</b><Status r={r} /></span>
         <span className="ft-mmeta">
-          {inv ? <span className={r.red ? 'ft-redno' : ''}>Invoice {inv.invoice_no}</span> : <span>{r.noCharge ? 'No charge' : 'No invoice'}</span>}
-          {r.vendor && <span>{r.vendor}</span>}{j?.notes === 'FREE' && <span>FREE</span>}
+          {inv ? <span className={r.red ? 'ft-redno' : ''}>Invoice {inv.invoice_no}</span> : <span>{r.noCharge ? 'No charge' : 'No invoice'}</span>}<Todo r={r} />
+          {r.open && r.report && <span>{r.report}</span>}{r.vendor && <span>{r.vendor}</span>}{j?.notes === 'FREE' && <span>FREE</span>}
           {r.completionDate ? <span>Done {r.completionDate}</span> : r.requestDate && <span>Requested {r.requestDate}</span>}
         </span>
         {inv && <span className="ft-mnums">

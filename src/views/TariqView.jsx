@@ -131,7 +131,7 @@ export default function TariqView({ user, onLogout }) {
             </Suspense>
           ) : filter === 'finance' && financeOk && canAccessFinance(user) ? (
             <Suspense fallback={<div className="empty-state"><div className="empty-icon">⏳</div><div className="empty-title">Loading...</div></div>}>
-              <FinancialTracker user={user} />
+              <FinancialTracker user={user} onOpenRequest={async (id) => { const r = await getRequestById(id); if (r) setSelected(r); }} />
             </Suspense>
           ) : (
             <TariqDashboard

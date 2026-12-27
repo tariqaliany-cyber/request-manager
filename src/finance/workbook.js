@@ -259,7 +259,7 @@ export async function exportWorkbook(rows, label, statusName) {
   for (const r of rows) {
     const j = r.job || {}, no = r.invoice?.invoice_no;
     const x = ws.addRow([
-      j.seq, label(r.branch), date(r.requestDate), j.vendor, j.report_number, no && /^\d+$/.test(no) ? Number(no) : no,
+      j.seq, label(r.branch), date(r.requestDate), j.vendor, r.report || null, no && /^\d+$/.test(no) ? Number(no) : no,
       r.cost, r.cost !== null ? (j.vendor_cost_vat === 'none' ? 'No VAT' : 'Included') : null,
       r.amount, r.invoice?.pr_number, r.invoice?.po_number, statusName(r.status),
       r.invoice ? r.received : null, null, r.profit,

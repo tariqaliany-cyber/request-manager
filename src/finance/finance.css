@@ -45,8 +45,17 @@
 .ft-table th i { font-style: normal; font-size: 9px; margin-left: 4px; }
 .ft-table th.num { text-align: right; }
 .ft-table td { border-bottom: 1px solid #EFE7DB; border-right: 1px solid #EFE7DB; background: var(--card); height: 36px; padding: 0; white-space: nowrap; position: relative; }
-.ft-table tr.on td { background: #FCF1EA; }
-.ft-table tbody tr:hover td { background: #FBF5EC; }
+.ft-table tr.on td { background: #F9F4EA; }
+.ft-table tbody tr:hover td { background: #F4EDDF; }
+/* Work not done yet: Anthropic clay (#D97757) */
+.ft-table tbody tr.todo td { background: #F8DACB; border-bottom-color: #EFC4AF; border-right-color: #F1CBB8; }
+.ft-table tbody tr.todo:hover td { background: #F5CFBC; }
+.ft-table tbody tr.todo td.ft-c-check { box-shadow: inset 4px 0 0 #D97757; }
+.ft-table tr.todo .ft-cell i, .ft-table tr.todo .ft-na { color: #9A6A54; }
+.ft-todo { display: inline-block; background: #D97757; color: #2B1810; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700; margin-right: 10px; }
+.ft-linkreq { color: #8A3D1A !important; text-decoration: underline; text-underline-offset: 3px; }
+.ft-mcard.todo { background: #F8DACB; border-color: #D97757; border-left-width: 5px; }
+.ft-reqline { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--beige); border-radius: 8px; padding: 8px 12px; }
 .ft-c-check { width: 44px; min-width: 44px; text-align: center !important; font-size: 11px; left: 0; position: sticky !important; z-index: 1; }
 .ft-c-seq { width: 40px; min-width: 40px; left: 44px; position: sticky !important; z-index: 1; text-align: center; color: var(--mute); }
 .ft-c-branch { left: 84px; position: sticky !important; z-index: 1; min-width: 128px; }
@@ -79,7 +88,7 @@ td.num .ft-in { text-align: right; }
 /* Phone cards */
 .ft-list { display: none; }
 .ft-mcard { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; overflow: hidden; }
-.ft-mcard.on { border-color: var(--clay); background: #FDF5EF; }
+.ft-mcard.on { background: #FBF6EC; }
 .ft-mcheck { padding: 16px 2px 16px 14px; min-width: 40px; }
 .ft-mcheck input { width: 20px !important; height: 20px !important; }
 .ft-mbody { flex: 1; min-width: 0; background: none; border: 0; text-align: left; padding: 14px 14px 14px 8px; display: flex; flex-direction: column; gap: 7px; }

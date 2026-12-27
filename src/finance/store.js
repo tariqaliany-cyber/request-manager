@@ -21,10 +21,10 @@ const fail = (error) => {
   throw new Error(error.message || 'Something went wrong.');
 };
 
-async function all(table, columns, order) {
+async function all(table, columns, order, filter = q => q) {
   const rows = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase.from(table).select(columns).order(order).order('id').range(from, from + PAGE - 1);
+    const { data, error } = await filter(supabase.from(table).select(columns)).order(order).order('id').range(from, from + PAGE - 1);
     if (error) fail(error);
     rows.push(...data);
     if (data.length < PAGE) return rows;
@@ -35,14 +35,17 @@ export const supabaseStore = {
   async load() {
     const { data } = await supabase.auth.getSession();
     if (!data?.session) throw new Error('Your secure session has expired. Log out and sign in again.');
-    const [invoices, jobs, payments, requests] = await Promise.all([
+    const [invoices, jobs, payments, requests, log] = await Promise.all([
       all('fin_invoices', '*', 'created_at'),
       all('fin_jobs', '*', 'created_at'),
       all('fin_payments', '*', 'created_at'),
       // Read-only, and never the photo columns (they are megabytes each).
       all('requests', 'id,created_at,status,branch_number,ticket_number,problem_description,invoice_amount', 'created_at'),
+      all('activity_log', 'id,request_id,detail,created_at', 'created_at', q => q.eq('action', 'status_changed').like('detail', '%→ Completed')),
     ]);
-    return { invoices, jobs, payments, requests };
+    // Closing date = the last time the request was set to Completed (Riyadh day). Older requests may have none.
+    const closed = new Map(log.map(a => [a.request_id, new Date(new Date(a.created_at).getTime() + 3 * 36e5).toISOString().slice(0, 10)]));
+    return { invoices, jobs, payments, requests: requests.map(q => ({ ...q, closed_on: q.status === 'completed' ? closed.get(q.id) || null : null })) };
   },
   async insert(kind, row) {
     const { data, error } = await supabase.from(TABLES[kind]).insert(row).select().single();

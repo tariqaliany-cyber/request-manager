@@ -90,8 +90,22 @@ function invoiceRows(invoice, jobs, payments) {
   return list.map(j => makeRow(j, group, j ? share(j) : total, paid.get(j), vat));
 }
 
+// Jobs not marked complete in the tracker follow their maintenance request: its
+// number is the service report number, and closing it completes the job here.
+export function fromRequest(job) {
+  const q = job && job.job_status !== 'complete' ? job.request : null;
+  const closed = q?.status === 'completed';
+  return {
+    request: job?.request || null,
+    complete: job?.job_status === 'complete' || closed,
+    closedByRequest: closed,
+    report: job?.report_number || q?.id || '',
+    completionDate: job?.completion_date || (closed ? q.closed_on || null : null),
+  };
+}
+
 function makeRow(job, group, amount, received, vat = VAT) {
-  const invoice = group.invoice;
+  const invoice = group.invoice, live = fromRequest(job);
   const cost = job && known(job.vendor_cost) ? Number(job.vendor_cost) : null;
   const canProfit = !!invoice && amount !== null && cost !== null;
   return {
@@ -102,20 +116,21 @@ function makeRow(job, group, amount, received, vat = VAT) {
     profitAsEntered: canProfit ? r2(amount - cost) : null,      // the workbook's own "Profit" column
     status: invoice && amount === 0 ? group.status : invoiceStatus(invoice, received, amount),
     noCharge: !invoice && amount === 0,
-    complete: job?.job_status === 'complete',
+    ...live,
+    open: !!job && !live.complete,                              // work still to be done
     seq: job?.seq ?? Infinity,
     branch: job?.branch_number || '',
     vendor: job?.vendor || '',
-    report: job?.report_number || '',
     requestDate: job?.request_date || null,
-    completionDate: job?.completion_date || null,
     // A job on a shared invoice may have its own due date and red mark
     dueDate: job?.due_date || invoice?.due_date || null,
     red: !!invoice && (job?.red_flag ?? invoice.red_flag),
   };
 }
 
-export function buildRows({ invoices, jobs, payments }) {
+export function buildRows({ invoices, jobs: stored, payments, requests = [] }) {
+  const reqById = new Map(requests.map(q => [q.id, q]));
+  const jobs = stored.map(j => ({ ...j, request: reqById.get(j.request_id) || null }));
   const jobsBy = new Map(), paysBy = new Map();
   const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   const loose = [];
