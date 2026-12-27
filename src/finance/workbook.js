@@ -236,8 +236,9 @@ export function buildPayload(plan, answers, links, existingInvoices, uuid = () =
     vendor_cost: it.cost === null ? null : r2(it.cost), vendor_cost_vat: 'included',
     // Total repeated on every row: only the first row carries it
     amount: it.amount === null || (answers['inv:' + it.invoiceNo] === 'once' && mainOf(it) !== it) ? null : r2(it.amount),
-    due_date: shared(it) ? it.due : null, red_flag: shared(it) ? it.red : null,
-    notes: /^free$/i.test(it.signed) ? 'FREE' : null, import_key: it.key,
+    work_receiving: it.receiving || null, signed: it.signed || null,
+    due_date: shared(it) || !it.invoiceNo ? it.due : null, red_flag: shared(it) ? it.red : null,
+    notes: null, import_key: it.key,
     source: { row: it.excelRow, seq: it.seq, branch: it.branchText, request_date: it.requestDate, vendor: it.vendor, report: it.report, invoice: it.invoiceRaw,
       vendor_cost: it.cost, vendor_cost_formula: it.costFormula, amount: it.amount, receipt: it.receipt, job_status: it.jobStatus, completion: it.completion,
       due: it.dueRaw, signed: it.signed, work_receiving: it.receiving, red: it.red },
@@ -245,37 +246,42 @@ export function buildPayload(plan, answers, links, existingInvoices, uuid = () =
   return out;
 }
 
-// ── Export ──
-export async function exportWorkbook(rows, label, statusName) {
+// ── Export ── (first 18 columns are the workbook's own, in its order)
+export async function exportWorkbook(rows, label, statusName, mapUrl = () => null) {
   const ExcelJS = await loadExcel();
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Project', { views: [{ state: 'frozen', ySplit: 1, xSplit: 2 }] });
   ws.columns = [
-    ['#', 6], ['Branch Number', 18], ['Request Date', 13], ['Vendor', 14], ['Report number', 22], ['Invoice #', 10], ['Vendor cost', 14], ['Vendor cost VAT', 15],
-    ['Company Invoice (incl. VAT)', 18], ['PR number', 14], ['PO number', 14], ['Status', 17], ['Received', 14], ['Outstanding', 14], ['Gross profit (excl. VAT)', 18],
-    ['Job Status', 12], ['Completion Date', 15], ['Due', 13], ['Request ID', 22], ['Notes', 24], ['Visit #', 12],
+    ['#', 6], ['Branch Number', 18], ['Request Date', 14], ['Vendor', 14], ['Location', 11], ['Report number', 22], ['Invoice #', 11], ['Vendor invoice', 17],
+    ['Company Invoice', 17], ['Invoice receipt', 18], ['Job Status', 13], ['Completion Date', 16], ['Profit', 16], ['30%', 15], ['70%', 15], ['Work Receiving', 15], ['Due', 13], ['Signed', 13],
+    ['Visit #', 12], ['PR number', 14], ['PO number', 14], ['Received', 16], ['Outstanding', 16], ['Profit excl. VAT', 16], ['Vendor invoice VAT', 13], ['Request ID', 22], ['Notes', 24],
   ].map(([header, width]) => ({ header, width }));
   const date = (d) => d ? new Date(d + 'T00:00:00Z') : null;
   for (const r of rows) {
-    const j = r.job || {}, no = r.invoice?.invoice_no;
+    const j = r.job || {}, no = r.invoice?.invoice_no, url = mapUrl(r.branch);
     const x = ws.addRow([
-      j.seq, label(r.branch), date(r.requestDate), j.vendor, r.report || null, no && /^\d+$/.test(no) ? Number(no) : no,
-      r.cost, r.cost !== null ? (j.vendor_cost_vat === 'none' ? 'No VAT' : 'Included') : null,
-      r.amount, r.invoice?.pr_number, r.invoice?.po_number, statusName(r.status),
-      r.invoice ? r.received : null, null, r.profit,
-      r.complete ? 'Complete' : null, date(r.completionDate), date(r.dueDate), j.request_id, [j.notes, r.invoice?.notes].filter(Boolean).join(' · ') || null, r.visit || null,
+      j.seq, label(r.branch), date(r.requestDate), j.vendor, url ? { text: 'Open Map', hyperlink: url } : null, r.report || null, no && /^\d+$/.test(no) ? Number(no) : no,
+      r.cost, r.amount, statusName(r.status), r.complete ? 'Complete' : null, date(r.completionDate), null, null, null, j.work_receiving, date(r.dueDate), j.signed,
+      r.visit || null, r.invoice?.pr_number, r.invoice?.po_number, r.invoice ? r.received : null, null, r.profit,
+      r.cost !== null ? (j.vendor_cost_vat === 'none' ? 'No VAT' : 'Included') : null, j.request_id, [j.notes, r.invoice?.notes].filter(Boolean).join(' · ') || null,
     ]);
-    if (r.invoice && r.amount !== null) x.getCell(14).value = { formula: `I${x.number}-M${x.number}`, result: r.outstanding };
-    if (r.red) x.getCell(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } };
+    const n = x.number;
+    if (r.profitAsEntered !== null) {
+      x.getCell(13).value = { formula: `I${n}-H${n}`, result: r.profitAsEntered };
+      x.getCell(14).value = { formula: `M${n}*0.3`, result: r2(r.profitAsEntered * 3 / 10) };
+      x.getCell(15).value = { formula: `M${n}*0.7`, result: r2(r.profitAsEntered * 7 / 10) };
+    }
+    if (r.invoice && r.amount !== null) x.getCell(23).value = { formula: `I${n}-V${n}`, result: r.outstanding };
+    if (r.red) x.getCell(7).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } };
   }
   const last = ws.rowCount;
   const tot = ws.addRow([]); tot.getCell(2).value = 'Total';
-  for (const [c, k] of [['I', 'amount'], ['M', 'received'], ['N', 'outstanding'], ['O', 'profit']])
+  for (const [c, k] of [['I', 'amount'], ['V', 'received'], ['W', 'outstanding'], ['X', 'profit']])
     ws.getCell(`${c}${tot.number}`).value = { formula: `SUM(${c}2:${c}${last})`, result: r2(rows.filter(r => r.invoice).reduce((s, r) => s + (r[k] ?? 0), 0)) };
   tot.font = { bold: true };
-  [7, 9, 13, 14, 15].forEach(c => { ws.getColumn(c).numFmt = '#,##0.00'; });
-  [3, 17, 18].forEach(c => { ws.getColumn(c).numFmt = 'yyyy-mm-dd'; });
-  ws.autoFilter = { from: 'A1', to: `U${last}` };
+  [8, 9, 13, 14, 15, 22, 23, 24].forEach(c => { ws.getColumn(c).numFmt = '"SAR" #,##0.00'; });
+  ws.getColumn(3).numFmt = 'd-mmm'; ws.getColumn(12).numFmt = 'dd-mmm-yy'; ws.getColumn(17).numFmt = 'd-mmm-yy';
+  ws.autoFilter = { from: 'A1', to: `AA${last}` };
 
   const wp = wb.addWorksheet('Payments', { views: [{ state: 'frozen', ySplit: 1 }] });
   wp.columns = [['Invoice #', 10], ['Amount', 14], ['Paid on', 13], ['Reference', 20], ['Notes', 50]].map(([header, width]) => ({ header, width }));

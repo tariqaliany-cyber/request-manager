@@ -188,3 +188,11 @@ td.num .ft-in { text-align: right; }
 .ft-vdone { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; border-top: 1px solid #EFE7DB; }
 @media (max-width: 1023px) { .ft-vadd { grid-template-columns: 1fr 1fr; } .ft-vadd .ft-btn { grid-column: 1 / -1; } }
 @media (max-width: 600px) { .ft-tabs button { padding-left: 8px; padding-right: 8px; } }
+
+/* Excel column order */
+.ft-table th.app { background: #E9DFD0; }
+.ft-table th button:disabled { opacity: 1; }
+.ft-map { display: block; padding: 8px 10px; color: #8A3D1A; text-decoration: underline; text-underline-offset: 3px; }
+.ft-table .ft-na.has { color: inherit; } .ft-table .ft-na.neg { color: #A32D20; }
+.ft-table .ft-todo { margin-right: 0; }
+@media (max-width: 1023px) { .ft-colcheck { display: none; } }
