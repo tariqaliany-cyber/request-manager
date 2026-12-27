@@ -1,5 +1,5 @@
 
-import { canAccessPriceList } from '../storage';
+import { canAccessPriceList, canAccessFinance } from '../storage';
 
 const STATUS_FILTERS = [
   { key: 'unassigned',  icon: '⚠️', label: 'Unassigned',  labelAr: 'غير مسندة' },
@@ -20,7 +20,7 @@ const STATUS_FILTERS = [
  * Desktop: always the narrow icon rail — each item's name shows beside it on
  * hover (data-tip, styled in styles.css). Phone: the drawer shows full labels.
  */
-export default function AppSidebar({ user, onLogout, activeFilter, onFilter, onNewRequest, unreadCount, drawerOpen, onCloseDrawer }) {
+export default function AppSidebar({ user, showFinance, onLogout, activeFilter, onFilter, onNewRequest, unreadCount, drawerOpen, onCloseDrawer }) {
   const collapsed = !drawerOpen;
   return (
     <>
@@ -107,6 +107,16 @@ export default function AppSidebar({ user, onLogout, activeFilter, onFilter, onN
               onClick={() => onFilter('pricelist')}>
               <span className="sidebar-item-icon">💰</span>
               {!collapsed && 'قائمة الأسعار / Price List'}
+            </button>
+          )}
+
+          {showFinance && canAccessFinance(user) && (
+            <button
+              className={`sidebar-item ${activeFilter === 'finance' ? 'active' : ''}`}
+              data-tip="Financial Tracker / المتابعة المالية" aria-label="Financial Tracker / المتابعة المالية"
+              onClick={() => onFilter('finance')}>
+              <span className="sidebar-item-icon">📒</span>
+              {!collapsed && 'المتابعة المالية / Financial Tracker'}
             </button>
           )}
         </nav>

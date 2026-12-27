@@ -24,6 +24,7 @@ A bilingual (Arabic/English) maintenance request management system built for Her
 - Workshop comments and progress photos
 - Admin controls: notes to client, notes to workshop, visibility toggles
 - **Price List** (Tariq only) — three confidential price lists (HVAC & Cold Room, MEP & Décor, Signages) with search, quantity and SAR totals. Data lives only in the database, locked by RLS to Tariq's Supabase Auth account (`supabase_migration_v3_price_list.sql`); Tariq signs in through Supabase Auth (hashed password)
+- **Financial Tracker** (Tariq only) — invoices, part payments, outstanding balance, gross profit, HF Projects workbook import/export and the Statement of Account PDF. Data lives in `fin_*` tables locked by RLS to Tariq's Supabase Auth account (`supabase_migration_v6_financial.sql`; run it before deploying). Code: `src/finance/`, `src/views/FinancialTracker.jsx`. Never commit workbooks or figures: this repository is public
 - **PDF service report export** (Tariq only) — bilingual, includes logo, photos, and full request history
 
 ---

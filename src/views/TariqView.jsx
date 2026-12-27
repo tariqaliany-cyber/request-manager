@@ -1,14 +1,16 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { getRequestListItems, getRequestById, createRequest, getRecentNotifications, logActivity, getLastRead, setLastRead, ACTION_LABELS_MAP, canAccessPriceList, STATUS, PRIORITY, PAYMENT_STATUS, formatDate, compressImage } from '../storage';
+import { getRequestListItems, getRequestById, createRequest, getRecentNotifications, logActivity, getLastRead, setLastRead, ACTION_LABELS_MAP, canAccessPriceList, canAccessFinance, STATUS, PRIORITY, PAYMENT_STATUS, formatDate, compressImage } from '../storage';
 import { getBranchInfo, BRANCHES, branchLabel } from '../branchData';
 import AppSidebar from '../components/AppSidebar';
 import AppHeader from '../components/AppHeader';
 import StatusBadge from '../components/StatusBadge';
 import TariqRequestDetail from './TariqRequestDetail';
+import { isFinanceOwner } from '../finance/store';
 import { OnTheWayCard, LiveTrackingPage, useActiveTrips } from '../components/LiveTracking';
 
 // Loaded only when Tariq opens it; contains no data (prices come from the locked database).
 const PriceList = lazy(() => import('./PriceList'));
+const FinancialTracker = lazy(() => import('./FinancialTracker'));
 // Region map (boundaries + branch areas) in its own chunk; it fades in once loaded.
 const RegionMap = lazy(() => import('../components/RegionMap'));
 
@@ -45,6 +47,14 @@ export default function TariqView({ user, onLogout }) {
   const [drawerOpen, setDrawerOpen]     = useState(false);
   const refresh = () => setTick(n => n + 1);
 
+  // Financial Tracker: hidden until the database confirms this is the owner's account.
+  const [financeOk, setFinanceOk] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (canAccessFinance(user)) isFinanceOwner().then(ok => alive && setFinanceOk(ok)).catch(() => {});
+    return () => { alive = false; };
+  }, [user]);
+
   const openNewRequest = () => { setNewReqMode(true); setSelected(null); setDrawerOpen(false); };
   const closeNewRequest = (created) => {
     setNewReqMode(false);
@@ -70,6 +80,7 @@ export default function TariqView({ user, onLogout }) {
     : filter === 'in_progress'? '🔧 In Progress / قيد التنفيذ'
     : filter === 'completed'  ? '✅ Completed / مكتملة'
     : filter === 'pricelist'  ? '💰 Price List / قائمة الأسعار'
+    : filter === 'finance'    ? '📒 Financial Tracker / المتابعة المالية'
     : filter === 'tracking'   ? '🚗 On the way / متوجه للفرع'
     : 'Dashboard';
 
@@ -79,6 +90,7 @@ export default function TariqView({ user, onLogout }) {
     <div className="tariq-layout">
       <AppSidebar
         user={user}
+        showFinance={financeOk}
         onLogout={onLogout}
         activeFilter={newReqMode ? 'new' : selected ? '' : filter}
         onFilter={handleFilter}
@@ -102,7 +114,7 @@ export default function TariqView({ user, onLogout }) {
         />
 
         {/* Page content */}
-        <div className="page">
+        <div className={`page ${filter === 'finance' && !showBack ? 'ft-page' : ''}`}>
           {newReqMode ? (
             <TariqNewRequestForm onClose={closeNewRequest} />
           ) : selected ? (
@@ -116,6 +128,10 @@ export default function TariqView({ user, onLogout }) {
           ) : filter === 'pricelist' && canAccessPriceList(user) ? (
             <Suspense fallback={<div className="empty-state"><div className="empty-icon">⏳</div><div className="empty-title">Loading...</div></div>}>
               <PriceList user={user} onLogout={onLogout} />
+            </Suspense>
+          ) : filter === 'finance' && financeOk && canAccessFinance(user) ? (
+            <Suspense fallback={<div className="empty-state"><div className="empty-icon">⏳</div><div className="empty-title">Loading...</div></div>}>
+              <FinancialTracker user={user} />
             </Suspense>
           ) : (
             <TariqDashboard

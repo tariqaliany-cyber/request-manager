@@ -1,0 +1,143 @@
+import { useState } from 'react';
+import { branchLabel, BRANCHES } from '../branchData';
+import { Modal, Status } from '../views/FinancialTracker';
+import { money, sar, known, parseMoney, addDays, VAT } from './calc';
+
+// Everything about one invoice (or one job not invoiced yet). Each field saves on leaving it.
+export default function InvoiceEditor({ row, requests, onClose, update, insert, remove, setInvoiceNo }) {
+  const inv = row.invoice;
+  const saveInv = (patch) => update('invoice', inv.id, patch);
+  return (
+    <Modal side title={inv ? `Invoice ${inv.invoice_no}` : `${row.branches.map(b => branchLabel(b)).join(', ')}: not invoiced`} onClose={onClose}>
+      <div className="ft-ed-top"><Status r={row} />{inv && <span>Outstanding <b>{sar(row.outstanding)}</b></span>}</div>
+
+      <section>
+        <h3>Invoice</h3>
+        <div className="ft-grid">
+          <Field label="Invoice number" value={inv?.invoice_no} onSave={v => setInvoiceNo(row, v || '')} />
+          {inv && <>
+            <Field label="Amount incl. VAT (SAR)" type="money" value={inv.amount} onSave={v => saveInv({ amount: v })} />
+            <Field label="PR number" value={inv.pr_number} onSave={v => saveInv({ pr_number: v })} />
+            <Field label="PO number" value={inv.po_number} onSave={v => saveInv({ po_number: v })} />
+            <Field label="Due date" type="date" value={inv.due_date} onSave={v => saveInv({ due_date: v })} />
+            <label className="ft-check ft-redtoggle"><input type="checkbox" checked={inv.red_flag} onChange={e => saveInv({ red_flag: e.target.checked })} /> Red highlight</label>
+          </>}
+        </div>
+        {inv && !inv.due_date && row.completionDate && <button className="ft-link" onClick={() => saveInv({ due_date: addDays(row.completionDate, 30) })}>Set due date to completion + 30 days ({addDays(row.completionDate, 30)})</button>}
+        {!inv && <p className="ft-hint">Enter a number to create the invoice. Using an existing number links this job to that invoice.</p>}
+        {inv && <Field label="Notes" value={inv.notes} onSave={v => saveInv({ notes: v })} />}
+      </section>
+
+      {inv && <Payments row={row} insert={insert} remove={remove} />}
+
+      <section>
+        <h3>{row.jobs.length > 1 ? `Jobs on this invoice (${row.jobs.length})` : 'Job'}</h3>
+        {row.jobs.map(j => <Job key={j.id} j={j} multi={row.jobs.length > 1} requests={requests} update={update} remove={remove} hasInvoice={!!inv} />)}
+        {!row.jobs.length && <p className="ft-hint">No job is linked to this invoice.</p>}
+      </section>
+
+      {inv && known(row.profit) && (
+        <section><h3>Gross profit, excluding VAT</h3>
+          <div className="ft-sum">
+            <span>Invoice {money(row.amount)} ÷ {1 + Number(inv.vat_rate ?? VAT)}</span><b>{money(row.amount / (1 + Number(inv.vat_rate ?? VAT)))}</b>
+            <span>Vendor cost without VAT</span><b>− {money(row.amount / (1 + Number(inv.vat_rate ?? VAT)) - row.profit)}</b>
+            <span>Gross profit</span><b className={row.profit < 0 ? 'neg' : ''}>{money(row.profit)}</b>
+          </div></section>
+      )}
+      {inv && !known(row.profit) && <p className="ft-hint">Gross profit needs both the invoice amount and every vendor cost.</p>}
+      {inv && !row.payments.length && <Danger label="Remove invoice" text="The job stays and goes back to Not Invoiced." onYes={async () => { if (await remove('invoice', inv.id)) onClose(); }} />}
+    </Modal>
+  );
+}
+
+function Payments({ row, insert, remove }) {
+  const [amount, setAmount] = useState('');
+  const [paidOn, setPaidOn] = useState('');
+  const [reference, setRef] = useState('');
+  const [err, setErr] = useState('');
+  const [over, setOver] = useState(false);
+  const add = async () => {
+    const n = parseMoney(amount);
+    if (!n) return setErr('Enter the amount received.');
+    if (known(row.outstanding) && n > row.outstanding && !over) { setOver(true); return setErr(`That is more than the ${money(row.outstanding)} outstanding. Press Add again to record it anyway.`); }
+    if (await insert('payment', { invoice_id: row.invoice.id, amount: n, paid_on: paidOn || null, reference: reference.trim() || null })) { setAmount(''); setRef(''); setErr(''); setOver(false); }
+  };
+  return (
+    <section>
+      <h3>Payments <span>{money(row.received)} of {money(row.amount)}</span></h3>
+      {row.payments.map(p => (
+        <div key={p.id} className="ft-pay">
+          <div><b>{money(p.amount)}</b> <span>{p.paid_on || 'Date not recorded'}{p.reference ? ` · ${p.reference}` : ''}</span>{p.notes && <small>{p.notes}</small>}</div>
+          <Danger label="Remove" text="Remove this payment?" onYes={() => remove('payment', p.id)} mini />
+        </div>
+      ))}
+      {row.outstanding !== 0 && <>
+        <div className="ft-grid ft-payadd">
+          <label className="ft-field"><span>Amount received</span><input inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setErr(''); setOver(false); }} /></label>
+          <label className="ft-field"><span>Date received</span><input type="date" value={paidOn} onChange={e => setPaidOn(e.target.value)} /></label>
+          <label className="ft-field"><span>Reference (optional)</span><input value={reference} onChange={e => setRef(e.target.value)} /></label>
+          <button className="ft-btn ft-primary" onClick={add}>Add payment</button>
+        </div>
+        {row.outstanding > 0 && <button className="ft-link" onClick={() => setAmount(String(row.outstanding))}>Use full balance ({money(row.outstanding)})</button>}
+      </>}
+      {err && <p className="ft-warn">{err}</p>}
+    </section>
+  );
+}
+
+function Job({ j, multi, requests, update, remove, hasInvoice }) {
+  const save = (patch) => update('job', j.id, patch);
+  const branch = branchLabel(j.branch_number);
+  const options = requests.filter(q => q.branch_number === j.branch_number || q.id === j.request_id);
+  return (
+    <div className="ft-job">
+      {multi && <div className="ft-job-h"><b>{branch}</b>{known(j.amount) && <span>{Number(j.amount) === 0 ? 'No charge' : `Share ${money(j.amount)}`}</span>}</div>}
+      <div className="ft-grid">
+        <Field label="Branch" value={j.branch_number} list="ft-branches" onSave={v => v ? save({ branch_number: v.replace(/^herfy\s*/i, '') }) : false} />
+        <Field label="Vendor" value={j.vendor} onSave={v => save({ vendor: v })} />
+        <Field label="Request date" type="date" value={j.request_date} onSave={v => save({ request_date: v })} />
+        <Field label="Completion date" type="date" value={j.completion_date} onSave={v => save({ completion_date: v })} />
+        <Field label="Service report number" value={j.report_number} onSave={v => save({ report_number: v })} />
+        <Field label="Vendor cost (SAR)" type="money" value={j.vendor_cost} onSave={v => save({ vendor_cost: v })} />
+        <label className="ft-field"><span>VAT in vendor cost</span>
+          <select value={j.vendor_cost_vat} onChange={e => save({ vendor_cost_vat: e.target.value })}><option value="included">15% included</option><option value="none">Vendor charged no VAT</option></select></label>
+        <label className="ft-field"><span>Maintenance request</span>
+          <select value={j.request_id || ''} onChange={e => save({ request_id: e.target.value || null })}>
+            <option value="">Not linked</option>
+            {options.map(q => <option key={q.id} value={q.id}>{q.created_at.slice(0, 10)} · {(q.problem_description || q.id).slice(0, 40)}</option>)}
+          </select></label>
+      </div>
+      <label className="ft-check"><input type="checkbox" checked={j.job_status === 'complete'} onChange={e => save({ job_status: e.target.checked ? 'complete' : null })} /> Job complete</label>
+      {j.notes && <p className="ft-hint">{j.notes}</p>}
+      <div className="ft-job-a">
+        {hasInvoice && multi && <button className="ft-link" onClick={() => save({ invoice_id: null })}>Unlink from invoice</button>}
+        {!hasInvoice && <Danger label="Remove job" text="Removes it from the tracker only. The maintenance request is not affected." onYes={() => remove('job', j.id)} />}
+      </div>
+      <datalist id="ft-branches">{BRANCHES.map(b => <option key={b.num} value={b.num}>{b.label}</option>)}</datalist>
+    </div>
+  );
+}
+
+function Field({ label, value, type = 'text', onSave, list }) {
+  const [text, setText] = useState(null);     // null = showing the saved value
+  const [bad, setBad] = useState(false);
+  const commit = async () => {
+    if (text === null || text === String(value ?? '')) return setText(null);
+    let v = type === 'text' ? text.trim() || null : text || null;
+    if (type === 'money') { v = parseMoney(text); if (v === undefined) return setBad(true); }
+    setBad(false); await onSave(v); setText(null);
+  };
+  return (
+    <label className="ft-field"><span>{label}</span>
+      <input type={type === 'date' ? 'date' : 'text'} inputMode={type === 'money' ? 'decimal' : undefined} list={list} className={bad ? 'bad' : ''} aria-invalid={bad}
+        value={text ?? value ?? ''} onChange={e => { setText(e.target.value); setBad(false); }} onBlur={commit} onKeyDown={e => e.key === 'Enter' && e.target.blur()} />
+      {bad && <small>Enter a number, for example 1250.50</small>}
+    </label>
+  );
+}
+
+function Danger({ label, text, onYes, mini }) {
+  const [ask, setAsk] = useState(false);
+  if (!ask) return <button className={`ft-link danger ${mini ? 'mini' : ''}`} onClick={() => setAsk(true)}>{label}</button>;
+  return <div className="ft-danger"><span>{text}</span><button className="ft-btn" onClick={() => setAsk(false)}>Cancel</button><button className="ft-btn ft-red" onClick={onYes}>{label}</button></div>;
+}

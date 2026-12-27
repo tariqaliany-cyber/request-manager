@@ -67,6 +67,10 @@ export const DELIVERY_NOTE_STATUS = {
 // Supabase Auth session.
 export const canAccessPriceList = (user) => user?.username === 'tariq' && user?.role === 'tariq';
 
+// Financial Tracker: owner only, same model as the Price List. This is the UI
+// gate; the database enforces it (supabase_migration_v6_financial.sql).
+export const canAccessFinance = (user) => user?.username === 'tariq' && user?.role === 'tariq';
+
 export const authenticate = async (username, password) => {
   const key = String(username ?? "").trim().toLowerCase();
   const u = USERS[key];
