@@ -171,3 +171,20 @@ td.num .ft-in { text-align: right; }
 .ft-stsel option { background: #FFFDF9; color: #2F2A25; font-weight: 500; }
 .ft-mcard { position: relative; } .ft-mstat { position: absolute; top: 12px; right: 12px; z-index: 1; } .ft-mstat .ft-stsel { min-height: 32px; } .ft-mtop { padding-right: 140px; min-height: 28px; }
 .ft-paydate { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--card); color: var(--ink); font-size: 13px; margin-left: 6px; }
+
+/* Vendors */
+.ft-vadd { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1.4fr auto; gap: 12px; align-items: end; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.ft-vadd .ft-btn { height: 42px; padding: 0 26px; }
+.ft-vtop { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 16px 2px 12px; } .ft-vtop b { font-size: 19px; margin-left: 6px; white-space: nowrap; }
+.ft-vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
+.ft-vcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.ft-vcard header { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); } .ft-vcard h3 { font-size: 16px; overflow-wrap: anywhere; }
+.ft-vcard header div { text-align: right; } .ft-vcard header em { display: block; font-style: normal; font-size: 12px; color: var(--mute); } .ft-vcard header b { font-size: 18px; white-space: nowrap; }
+.ft-vrow { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #EFE7DB; }
+.ft-vrow button { flex: 1; min-width: 0; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: none; border: 0; text-align: left; padding: 8px 0; }
+.ft-vrow small, .ft-vdone small { display: block; font-size: 12px; font-weight: 400; color: var(--mute); overflow-wrap: anywhere; }
+.ft-vcard .ft-wide { margin-top: 12px; } .ft-vcard > .ft-hint { padding-top: 10px; }
+.ft-vcard details { margin-top: 12px; color: var(--mute); font-size: 13px; } .ft-vcard summary { cursor: pointer; padding: 6px 0; }
+.ft-vdone { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; border-top: 1px solid #EFE7DB; }
+@media (max-width: 1023px) { .ft-vadd { grid-template-columns: 1fr 1fr; } .ft-vadd .ft-btn { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .ft-tabs button { padding-left: 8px; padding-right: 8px; } }

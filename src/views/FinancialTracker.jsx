@@ -7,6 +7,7 @@ import InvoiceEditor from '../finance/InvoiceEditor';
 import ImportDialog from '../finance/ImportDialog';
 import AddRequests from '../finance/AddRequests';
 import Statement from '../finance/Statement';
+import VendorDues from '../finance/VendorDues';
 import '../finance/finance.css';
 
 export const download = (blob, name) => {
@@ -191,6 +192,7 @@ function Tracker({ store, onOpenRequest }) {
         <div className="ft-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'invoices'} onClick={() => setTab('invoices')}>Invoices</button>
           <button role="tab" aria-selected={tab === 'soa'} onClick={() => setTab('soa')}>Statement ({lines.length})</button>
+          <button role="tab" aria-selected={tab === 'vendors'} onClick={() => setTab('vendors')}>Vendors</button>
         </div>
         <div className="ft-actions">
           <button className="ft-btn" onClick={() => setDialog('requests')}>Add from requests{notTracked ? ` (${notTracked})` : ''}</button>
@@ -199,7 +201,9 @@ function Tracker({ store, onOpenRequest }) {
         </div>
       </div>
 
-      {tab === 'soa' ? (
+      {tab === 'vendors' ? (
+        <VendorDues items={data.vendor_items} rows={rows} insert={insert} update={update} remove={remove} say={say} />
+      ) : tab === 'soa' ? (
         <Statement rows={rows} sel={sel} toggle={toggle} lines={lines} onPending={() => setSelected(pendingIds)} onClear={() => setSelected(new Set())} onPdf={makePdf} />
       ) : !rows.length ? (
         <div className="ft-empty"><b>No financial records yet</b><p>Import the HF Projects workbook, or add completed maintenance requests.</p>

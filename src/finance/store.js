@@ -14,7 +14,7 @@ export const isFinanceOwner = async () => {
 };
 
 const PAGE = 1000;
-const TABLES = { invoice: 'fin_invoices', job: 'fin_jobs', payment: 'fin_payments' };
+const TABLES = { invoice: 'fin_invoices', job: 'fin_jobs', payment: 'fin_payments', vendor_item: 'fin_vendor_items' };
 const fail = (error) => {
   if (error.code === '23505') throw new Error('That number already exists.');
   if (error.code === '42501' || error.code === 'PGRST301') throw new Error('Your secure session has expired. Log out and sign in again.');
@@ -35,17 +35,18 @@ export const supabaseStore = {
   async load() {
     const { data } = await supabase.auth.getSession();
     if (!data?.session) throw new Error('Your secure session has expired. Log out and sign in again.');
-    const [invoices, jobs, payments, requests, log] = await Promise.all([
+    const [invoices, jobs, payments, requests, log, vendor_items] = await Promise.all([
       all('fin_invoices', '*', 'created_at'),
       all('fin_jobs', '*', 'created_at'),
       all('fin_payments', '*', 'created_at'),
       // Read-only, and never the photo columns (they are megabytes each).
       all('requests', 'id,created_at,status,branch_number,ticket_number,problem_description,invoice_amount', 'created_at'),
       all('activity_log', 'id,request_id,detail,created_at', 'created_at', q => q.eq('action', 'status_changed').like('detail', '%→ Completed')),
+      all('fin_vendor_items', '*', 'created_at'),
     ]);
     // Closing date = the last time the request was set to Completed (Riyadh day). Older requests may have none.
     const closed = new Map(log.map(a => [a.request_id, new Date(new Date(a.created_at).getTime() + 3 * 36e5).toISOString().slice(0, 10)]));
-    return { invoices, jobs, payments, requests: requests.map(q => ({ ...q, closed_on: q.status === 'completed' ? closed.get(q.id) || null : null })) };
+    return { invoices, jobs, payments, vendor_items, requests: requests.map(q => ({ ...q, closed_on: q.status === 'completed' ? closed.get(q.id) || null : null })) };
   },
   async insert(kind, row) {
     const { data, error } = await supabase.from(TABLES[kind]).insert(row).select().single();
