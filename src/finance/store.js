@@ -61,6 +61,10 @@ export const supabaseStore = {
     const { error } = await supabase.from(TABLES[kind]).delete().eq('id', id);
     if (error) fail(error);
   },
+  async setStatus(plan) {
+    const { error } = await supabase.rpc('fin_set_status', { p: plan });
+    if (error) fail(error);
+  },
   async importAll(payload) {
     const { data, error } = await supabase.rpc('fin_import', { p: payload });
     if (error) fail(error);

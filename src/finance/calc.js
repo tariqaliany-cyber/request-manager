@@ -77,15 +77,16 @@ function invoiceRows(invoice, jobs, payments) {
     profit: total === null || costMissing ? null : r2(total / (1 + vat) - jobs.reduce((s, j) => s + netCost(j), 0)),
   };
   const share = (j) => known(j.amount) ? Number(j.amount) : !priced && jobs.length === 1 ? total : null;
-  // Payments belong to the invoice; they settle its jobs in list order.
+  // A payment made for one row counts there; the rest settle the invoice's rows in list order.
   const list = jobs.length ? jobs : [null];
+  const own = (j) => j ? sum(payments.filter(p => p.job_id === j.id).map(p => p.amount)) : 0;
   const payable = list.filter(j => !j || !(share(j) === 0));
-  let left = received;
-  const paid = new Map(list.map(j => [j, 0]));
+  let left = r2(received - sum(jobs.map(own)));
+  const paid = new Map(list.map(j => [j, own(j)]));
   payable.forEach((j, i) => {
     const amt = j ? share(j) : total;
-    const take = i === payable.length - 1 || amt === null ? left : Math.min(left, amt);
-    paid.set(j, r2(take)); left = r2(left - take);
+    const take = i === payable.length - 1 || amt === null ? left : Math.min(left, Math.max(0, r2(amt - own(j))));
+    paid.set(j, r2(own(j) + take)); left = r2(left - take);
   });
   return list.map(j => makeRow(j, group, j ? share(j) : total, paid.get(j), vat));
 }
@@ -114,7 +115,9 @@ function makeRow(job, group, amount, received, vat = VAT) {
     outstanding: !invoice || amount === null ? null : r2(amount - received),
     profit: canProfit ? r2(amount / (1 + vat) - netCost(job)) : null,
     profitAsEntered: canProfit ? r2(amount - cost) : null,      // the workbook's own "Profit" column
-    status: invoice && amount === 0 ? group.status : invoiceStatus(invoice, received, amount),
+    status: !invoice ? 'not_invoiced' : received > 0 ? invoiceStatus(invoice, received, amount)
+      : (job?.status_manual && (job.status_manual !== 'paid' || amount === 0)) ? job.status_manual
+      : amount === 0 ? group.status : invoiceStatus(invoice, received, amount),
     noCharge: !invoice && amount === 0,
     ...live,
     open: !!job && !live.complete,                              // work still to be done
@@ -127,6 +130,46 @@ function makeRow(job, group, amount, received, vat = VAT) {
     dueDate: job?.due_date || invoice?.due_date || null,
     red: !!invoice && (job?.red_flag ?? invoice.red_flag),
   };
+}
+
+// What choosing a status from the list has to change. `rows` are all rows of the
+// same invoice; `total` is the amount received so far, for Partially Paid.
+// Returns payments to remove and add, and the "Awaiting" step to remember.
+export function planStatus(row, rows, status, total) {
+  const { invoice, payments } = row.group;
+  const target = status === 'paid' ? row.amount : status === 'partially_paid' ? total : 0;
+  const plan = { job_id: row.job.id, remove: [], add: [], manual: null };
+  if (status.startsWith('awaiting')) plan.manual = invoiceStatus(invoice, 0, row.amount) === status && row.amount !== 0 ? null : status;
+  if (status === 'paid' && row.amount === 0) plan.manual = 'paid';
+  if (target === row.received) return plan;
+
+  const piece = (p, job, amount) => ({ invoice_id: invoice.id, job_id: job.id, amount, paid_on: p.paid_on, reference: p.reference, notes: p.notes, import_key: null });
+  let mine = payments;                                  // payments standing behind this row
+  if (rows.length > 1) {
+    // Pin payments shared by several rows to the rows they already settle, so the other rows don't move.
+    const loose = payments.filter(p => !p.job_id).map(p => ({ p, left: Number(p.amount) }));
+    mine = payments.filter(p => p.job_id === row.job.id);
+    if (loose.length) {
+      plan.remove.push(...loose.map(l => l.p.id));
+      for (const r of rows) {
+        let need = r2(r.received - sum(payments.filter(p => p.job_id === r.job.id).map(p => p.amount)));
+        for (const l of loose) {
+          const take = r2(Math.min(need, l.left));
+          if (take <= 0) continue;
+          plan.add.push(piece(l.p, r.job, take)); l.left = r2(l.left - take); need = r2(need - take);
+        }
+      }
+    }
+  }
+  if (target > row.received) {
+    plan.add.push({ invoice_id: invoice.id, job_id: rows.length > 1 ? row.job.id : null, amount: r2(target - row.received), paid_on: null, reference: null,
+      notes: status === 'paid' ? 'Marked Paid from the status list' : 'Entered from the status list', import_key: null });
+  } else {
+    plan.remove.push(...mine.map(p => p.id).filter(id => !plan.remove.includes(id)));
+    plan.add = plan.add.filter(p => p.job_id !== row.job.id);
+    if (target > 0) plan.add.push({ invoice_id: invoice.id, job_id: rows.length > 1 ? row.job.id : null, amount: target, paid_on: null, reference: null, notes: 'Entered from the status list', import_key: null });
+  }
+  return plan;
 }
 
 export function buildRows({ invoices, jobs: stored, payments, requests = [] }) {

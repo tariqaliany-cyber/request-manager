@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { branchLabel, BRANCHES } from '../branchData';
-import { Modal, Status } from '../views/FinancialTracker';
+import { Modal, StatusSelect } from '../views/FinancialTracker';
 import { STATUS } from '../storage';
 import { fromRequest, money, sar, known, parseMoney, addDays, VAT } from './calc';
 
 // Everything about one invoice (or one job not invoiced yet). Each field saves on leaving it.
-export default function InvoiceEditor({ row: openRow, onOpenRequest, setAmount, setOnRow, requests, onClose, update, insert, remove, setInvoiceNo }) {
+export default function InvoiceEditor({ row: openRow, pickStatus, onOpenRequest, setAmount, setOnRow, requests, onClose, update, insert, remove, setInvoiceNo }) {
   const row = openRow.group;                 // the whole invoice, whichever of its rows was opened
   const inv = row.invoice, shared = row.jobs.length > 1;
   const saveInv = (patch) => update('invoice', inv.id, patch);
   return (
     <Modal side title={inv ? `Invoice ${inv.invoice_no}` : `${row.branches.map(b => branchLabel(b)).join(', ')}: not invoiced`} onClose={onClose}>
-      <div className="ft-ed-top"><Status r={row} />{inv && <span>Outstanding <b>{sar(row.outstanding)}</b></span>}</div>
+      <div className="ft-ed-top"><StatusSelect r={openRow} onPick={pickStatus} />{inv && <span>Outstanding <b>{sar(row.outstanding)}</b></span>}</div>
 
       <section>
         <h3>Invoice</h3>
@@ -31,7 +31,7 @@ export default function InvoiceEditor({ row: openRow, onOpenRequest, setAmount, 
         {inv && <Field label="Notes" value={inv.notes} onSave={v => saveInv({ notes: v })} />}
       </section>
 
-      {inv && <Payments row={row} insert={insert} remove={remove} />}
+      {inv && <Payments row={row} update={update} insert={insert} remove={remove} />}
 
       <section>
         <h3>{row.jobs.length > 1 ? `Jobs on this invoice (${row.jobs.length})` : 'Job'}</h3>
@@ -53,7 +53,7 @@ export default function InvoiceEditor({ row: openRow, onOpenRequest, setAmount, 
   );
 }
 
-function Payments({ row, insert, remove }) {
+function Payments({ row, update, insert, remove }) {
   const [amount, setAmount] = useState('');
   const [paidOn, setPaidOn] = useState('');
   const [reference, setRef] = useState('');
@@ -70,7 +70,7 @@ function Payments({ row, insert, remove }) {
       <h3>Payments <span>{money(row.received)} of {money(row.amount)}</span></h3>
       {row.payments.map(p => (
         <div key={p.id} className="ft-pay">
-          <div><b>{money(p.amount)}</b> <span>{p.paid_on || 'Date not recorded'}{p.reference ? ` · ${p.reference}` : ''}</span>{p.notes && <small>{p.notes}</small>}</div>
+          <div><b>{money(p.amount)}</b> <input type="date" className="ft-paydate" aria-label="Date received" value={p.paid_on || ''} onChange={e => update('payment', p.id, { paid_on: e.target.value || null })} />{!p.paid_on && <span> Date not recorded</span>}{p.reference && <span> · {p.reference}</span>}{p.job_id && row.jobs.length > 1 && <span> · row #{row.jobs.find(j => j.id === p.job_id)?.seq}</span>}{p.notes && <small>{p.notes}</small>}</div>
           <Danger label="Remove" text="Remove this payment?" onYes={() => remove('payment', p.id)} mini />
         </div>
       ))}

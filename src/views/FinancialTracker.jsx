@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { canAccessFinance, STATUS as REQUEST_STATUS } from '../storage';
 import { BRANCHES, branchLabel } from '../branchData';
 import { supabaseStore } from '../finance/store';
-import { buildRows, totals, FIN_STATUS, money, sar, known, parseMoney, isPending, canSelect, soaLines, soaTotal, r2 } from '../finance/calc';
+import { buildRows, totals, FIN_STATUS, money, sar, known, parseMoney, isPending, canSelect, soaLines, soaTotal, r2, planStatus } from '../finance/calc';
 import InvoiceEditor from '../finance/InvoiceEditor';
 import ImportDialog from '../finance/ImportDialog';
 import AddRequests from '../finance/AddRequests';
@@ -123,6 +123,21 @@ function Tracker({ store, onOpenRequest }) {
   // Due date and red mark: on a shared invoice they belong to the row.
   const setOnRow = (row, patch) => row.group.jobs.length > 1 && row.job ? update('job', row.job.id, patch) : update('invoice', row.invoice.id, patch);
 
+  // Payment status chosen from the list
+  const applyStatus = async (row, status, total) => {
+    const plan = planStatus(row, rows.filter(r => r.group === row.group), status, total);
+    const ok = await run(async () => { await store.setStatus(plan); setData(await store.load()); },
+      status === 'paid' && row.outstanding > 0 ? `Paid: ${money(row.outstanding)} recorded as received` : 'Saved');
+    if (ok) setDialog(null);
+  };
+  const pickStatus = (row, status) => {
+    if (status === row.status) return;
+    if (['paid', 'partially_paid'].includes(status) && row.amount === null) return say('Enter the invoice amount first.', true);
+    if (status === 'partially_paid') return row.amount === 0 ? say('This row has no amount to pay.', true) : setDialog({ partial: row });
+    if (status !== 'paid' && row.received > 0) return setDialog({ unpay: row, status });
+    applyStatus(row, status);
+  };
+
   // ── View ──
   const visible = useMemo(() => {
     const phrase = q.toLowerCase().trim().replace(/\s+/g, ' ');
@@ -219,13 +234,13 @@ function Tracker({ store, onOpenRequest }) {
                 ))}
               </tr></thead>
               <tbody>
-                {visible.map(r => <Row key={r.key} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} update={update} setAmount={setAmount} setOnRow={setOnRow} setInvoiceNo={setInvoiceNo} say={say} />)}
+                {visible.map(r => <Row key={r.key} pickStatus={pickStatus} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} update={update} setAmount={setAmount} setOnRow={setOnRow} setInvoiceNo={setInvoiceNo} say={say} />)}
               </tbody>
             </table>
           </div>
 
           <div className="ft-list">
-            {visible.map(r => <MobileCard key={r.key} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} />)}
+            {visible.map(r => <MobileCard key={r.key} pickStatus={pickStatus} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} />)}
           </div>
           {!visible.length && <div className="ft-empty">Nothing matches these filters.</div>}
 
@@ -241,7 +256,7 @@ function Tracker({ store, onOpenRequest }) {
         </>
       )}
 
-      {openRow && <InvoiceEditor key={openRow.key} row={openRow} onOpenRequest={onOpenRequest} setAmount={setAmount} setOnRow={setOnRow} requests={data.requests} onClose={() => setOpen(null)} update={update} insert={insert} remove={remove} setInvoiceNo={setInvoiceNo} />}
+      {openRow && <InvoiceEditor key={openRow.key} pickStatus={pickStatus} row={openRow} onOpenRequest={onOpenRequest} setAmount={setAmount} setOnRow={setOnRow} requests={data.requests} onClose={() => setOpen(null)} update={update} insert={insert} remove={remove} setInvoiceNo={setInvoiceNo} />}
       {dialog === 'import' && <ImportDialog data={data} branchExists={b => BRANCHES.some(x => x.num === b)} store={store} onClose={() => setDialog(null)}
         onDone={async (n) => { const d = await load(); setDialog(null); if (d) setSelected(new Set(buildRows(d).filter(isPending).map(r => r.key))); say(`Imported ${n.jobs} jobs and ${n.invoices} invoices`); }} />}
       {dialog === 'requests' && <AddRequests data={data} onClose={() => setDialog(null)} onAdd={async (list) => {
@@ -249,7 +264,14 @@ function Tracker({ store, onOpenRequest }) {
         for (const x of list) { if (!await insert('job', x)) break; n++; }
         if (n === list.length) { setDialog(null); say(`Added ${n}`); }
       }} />}
-      {typeof dialog === 'object' && dialog && (
+      {dialog?.partial && <PartialDialog row={dialog.partial} onClose={() => setDialog(null)} onSave={v => applyStatus(dialog.partial, 'partially_paid', v)} />}
+      {dialog?.unpay && (
+        <Modal title={`Change to ${statusName(dialog.status)}?`} onClose={() => setDialog(null)} small>
+          <p>{branchLabel(dialog.unpay.branch)}, invoice {dialog.unpay.invoice.invoice_no} has {sar(dialog.unpay.received)} recorded as received. This change removes that payment from the row, and the amount goes back to outstanding.</p>
+          <div className="ft-foot"><button className="ft-btn" onClick={() => setDialog(null)}>Cancel</button><button className="ft-btn ft-red" onClick={() => applyStatus(dialog.unpay, dialog.status)}>Remove payment and change</button></div>
+        </Modal>
+      )}
+      {dialog?.job && (
         <Modal title={`Invoice ${dialog.link.invoice_no} already exists`} onClose={() => setDialog(null)} small>
           <p>Link this job ({branchLabel(dialog.job.branch_number)}) to it? Each job keeps its own row and amount, and the invoice total is their sum.</p>
           <div className="ft-foot"><button className="ft-btn" onClick={() => setDialog(null)}>Cancel</button><button className="ft-btn ft-primary" onClick={() => linkJob(dialog.job, dialog.link)}>Link job</button></div>
@@ -301,7 +323,33 @@ function Cell({ value, show, type = 'text', onSave, say, label, className = '' }
   return <button className={`ft-cell ${className}`} onClick={() => setEdit(true)} aria-label={`Edit ${label}`}>{show ?? (value || <i>—</i>)}</button>;
 }
 
-function Row({ r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnRow, say }) {
+// The status as a list. Rows without an invoice number stay Not Invoiced until one is entered.
+export function StatusSelect({ r, onPick }) {
+  if (!r.job) return <Status r={r} />;
+  return (
+    <select className={`ft-status ft-stsel ${FIN_STATUS[r.status].cls}`} value={r.status} onChange={e => onPick(r, e.target.value)} aria-label={`Payment status, ${branchLabel(r.branch)} ${r.visit}`}>
+      {r.invoice
+        ? Object.entries(FIN_STATUS).filter(([k]) => k !== 'not_invoiced').map(([k, s]) => <option key={k} value={k}>{s.en}</option>)
+        : <><option value="not_invoiced">Not Invoiced</option><option disabled>Enter an invoice number first</option></>}
+    </select>
+  );
+}
+
+function PartialDialog({ row, onClose, onSave }) {
+  const [text, setText] = useState(row.received > 0 && row.received < row.amount ? String(row.received) : '');
+  const n = parseMoney(text), ok = n > 0 && n < row.amount;
+  return (
+    <Modal title="Partially Paid" onClose={onClose} small>
+      <p>{branchLabel(row.branch)}, invoice {row.invoice.invoice_no}: {sar(row.amount)}</p>
+      <label className="ft-field"><span>Total received so far (SAR)</span><input autoFocus inputMode="decimal" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && ok && onSave(n)} /></label>
+      {ok ? <p className="ft-hint">Outstanding will be {sar(r2(row.amount - n))}.</p> : text && <p className="ft-warn">Enter an amount above 0 and below {money(row.amount)}.</p>}
+      {row.received > 0 && ok && n < row.received && <p className="ft-warn">This replaces the {money(row.received)} recorded now.</p>}
+      <div className="ft-foot"><button className="ft-btn" onClick={onClose}>Cancel</button><button className="ft-btn ft-primary" disabled={!ok} onClick={() => onSave(n)}>Save</button></div>
+    </Modal>
+  );
+}
+
+function Row({ pickStatus, r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnRow, say }) {
   const j = r.job, inv = r.invoice;
   const cell = (value, type, label, onSave, show) => <Cell value={value} type={type} show={show} label={label} say={say} onSave={v => onSave(v === '' ? null : v)} />;
   const job = (field, type, label, show, value = j?.[field]) => j ? cell(value, type, label, v => update('job', j.id, { [field]: v }), show) : <span className="ft-na">—</span>;
@@ -324,7 +372,7 @@ function Row({ r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnR
       <td className="num">{invc(r.amount, 'money', 'invoice amount', v => setAmount(r, v), m(r.amount))}</td>
       <td>{invc(inv?.pr_number, 'text', 'PR number', v => update('invoice', inv.id, { pr_number: v }))}</td>
       <td>{invc(inv?.po_number, 'text', 'PO number', v => update('invoice', inv.id, { po_number: v }))}</td>
-      <td><Status r={r} /><Todo r={r} />{r.noCharge && <small className="ft-nc">No charge</small>}{j?.notes === 'FREE' && <small className="ft-nc">FREE</small>}</td>
+      <td><StatusSelect r={r} onPick={pickStatus} /><Todo r={r} />{r.noCharge && <small className="ft-nc">No charge</small>}{j?.notes === 'FREE' && <small className="ft-nc">FREE</small>}</td>
       <td className="num">{inv ? <button className="ft-cell" onClick={open} title="Payments">{money(r.received)}</button> : <span className="ft-na">—</span>}</td>
       <td className="num ft-strong">{m(r.outstanding) || <span className="ft-na">—</span>}</td>
       <td className={`num ${r.profit < 0 ? 'neg' : ''}`}>{m(r.profit) || <span className="ft-na" title={inv ? 'Needs both amounts' : ''}>—</span>}</td>
@@ -334,13 +382,14 @@ function Row({ r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnR
   );
 }
 
-function MobileCard({ r, checked, toggle, open }) {
+function MobileCard({ pickStatus, r, checked, toggle, open }) {
   const inv = r.invoice, j = r.job;
   return (
     <div className={`ft-mcard ${checked && canSelect(r) ? 'on' : ''} ${r.open ? 'todo' : ''}`}>
       <label className="ft-mcheck"><input type="checkbox" checked={checked && canSelect(r)} disabled={!canSelect(r)} onChange={() => toggle(r.key)} aria-label={`Include invoice ${inv?.invoice_no || ''} in statement`} /></label>
+      <span className="ft-mstat"><StatusSelect r={r} onPick={pickStatus} /></span>
       <button className="ft-mbody" onClick={open}>
-        <span className="ft-mtop"><b>{j?.seq ? <small>#{j.seq}</small> : null} {branchLabel(r.branch)}{r.visit && <small> · Visit {r.visit}</small>}</b><Status r={r} /></span>
+        <span className="ft-mtop"><b>{j?.seq ? <small>#{j.seq}</small> : null} {branchLabel(r.branch)}{r.visit && <small> · Visit {r.visit}</small>}</b></span>
         <span className="ft-mmeta">
           {inv ? <span className={r.red ? 'ft-redno' : ''}>Invoice {inv.invoice_no}</span> : <span>{r.noCharge ? 'No charge' : 'No invoice'}</span>}<Todo r={r} />
           {r.open && r.report && <span>{r.report}</span>}{r.vendor && <span>{r.vendor}</span>}{j?.notes === 'FREE' && <span>FREE</span>}

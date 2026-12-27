@@ -81,8 +81,8 @@ td.num .ft-in { text-align: right; }
 .ft-status { display: inline-block; border-radius: 6px; padding: 3px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .ft-table .ft-status { margin: 0 10px; }
 .ft-nc { color: var(--mute); margin-right: 10px; }
-.st-none { background: #ECE6DC; color: #5C5348; } .st-pr { background: #F6E2C6; color: #7A4A0C; } .st-po { background: #E9E0F0; color: #5A3F75; }
-.st-pay { background: #F7DACB; color: #8A3D1A; } .st-part { background: #DCE8EE; color: #28566B; } .st-paid { background: #DDEBD9; color: #2D6033; }
+.st-none { background-color: #ECE6DC; color: #5C5348; } .st-pr { background-color: #F6E2C6; color: #7A4A0C; } .st-po { background-color: #E9E0F0; color: #5A3F75; }
+.st-pay { background-color: #F7DACB; color: #8A3D1A; } .st-part { background-color: #DCE8EE; color: #28566B; } .st-paid { background-color: #DDEBD9; color: #2D6033; }
 
 /* Phone cards */
 .ft-list { display: none; }
@@ -163,3 +163,11 @@ td.num .ft-in { text-align: right; }
 
 .ft-ro { height: 42px; display: flex; align-items: center; font-size: 16px; }
 .ft-mtop b small { color: var(--mute); font-weight: 500; font-size: 13px; }
+
+/* Status list */
+.ft-stsel { width: 138px; appearance: none; -webkit-appearance: none; border: 1px solid transparent; cursor: pointer; font-family: inherit; padding-right: 22px; background-repeat: no-repeat; background-position: right 7px center; background-size: 9px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235C5348' stroke-width='1.6'/%3E%3C/svg%3E"); }
+.ft-stsel:hover { border-color: currentColor; }
+.ft-stsel option { background: #FFFDF9; color: #2F2A25; font-weight: 500; }
+.ft-mcard { position: relative; } .ft-mstat { position: absolute; top: 12px; right: 12px; z-index: 1; } .ft-mstat .ft-stsel { min-height: 32px; } .ft-mtop { padding-right: 140px; min-height: 28px; }
+.ft-paydate { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--card); color: var(--ink); font-size: 13px; margin-left: 6px; }
