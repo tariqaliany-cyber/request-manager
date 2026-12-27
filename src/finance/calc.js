@@ -123,6 +123,9 @@ function makeRow(job, group, amount, received, vat = VAT) {
     open: !!job && !live.complete,                              // work still to be done
     seq: job?.seq ?? Infinity,
     branch: job?.branch_number || '',
+    // Vendor amount: null = not marked, otherwise its entry on the Vendors tab
+    vendorItem: job?.vendorItem || null,
+    vendorDue: !!job?.vendorItem && !job.vendorItem.transferred,
     visit: job?.visit_no || '',
     vendor: job?.vendor || '',
     requestDate: job?.request_date || null,
@@ -172,9 +175,10 @@ export function planStatus(row, rows, status, total) {
   return plan;
 }
 
-export function buildRows({ invoices, jobs: stored, payments, requests = [] }) {
+export function buildRows({ invoices, jobs: stored, payments, requests = [], vendor_items = [] }) {
+  const dueByJob = new Map(vendor_items.filter(v => v.job_id).map(v => [v.job_id, v]));
   const reqById = new Map(requests.map(q => [q.id, q]));
-  const jobs = stored.map(j => ({ ...j, request: reqById.get(j.request_id) || null }));
+  const jobs = stored.map(j => ({ ...j, request: reqById.get(j.request_id) || null, vendorItem: dueByJob.get(j.id) || null }));
   const jobsBy = new Map(), paysBy = new Map();
   const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   const loose = [];
@@ -222,3 +226,11 @@ export function soaLines(rows, selected, label) {
   }));
 }
 export const soaTotal = (lines) => sum(lines.map(l => l.amount));
+
+// An entry typed on the Vendors tab and the list row it stands for (same vendor, branch and amount).
+const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+export const matchItem = (row, items) => items.find(v => !v.job_id && same(v.vendor, row.vendor) && same(v.branch_number, row.branch) && Number(v.amount) === row.cost) || null;
+export const matchRow = (item, rows) => {
+  const m = rows.filter(r => r.job && !r.vendorItem && r.cost > 0 && same(item.vendor, r.vendor) && same(item.branch_number, r.branch) && Number(item.amount) === r.cost);
+  return m.length === 1 ? m[0] : null;
+};

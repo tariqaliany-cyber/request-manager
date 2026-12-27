@@ -254,7 +254,7 @@ export async function exportWorkbook(rows, label, statusName, mapUrl = () => nul
   ws.columns = [
     ['#', 6], ['Branch Number', 18], ['Request Date', 14], ['Vendor', 14], ['Location', 11], ['Report number', 22], ['Invoice #', 11], ['Vendor invoice', 17],
     ['Company Invoice', 17], ['Invoice receipt', 18], ['Job Status', 13], ['Completion Date', 16], ['Profit', 16], ['30%', 15], ['70%', 15], ['Work Receiving', 15], ['Due', 13], ['Signed', 13],
-    ['Visit #', 12], ['PR number', 14], ['PO number', 14], ['Received', 16], ['Outstanding', 16], ['Profit excl. VAT', 16], ['Vendor invoice VAT', 13], ['Request ID', 22], ['Notes', 24],
+    ['Visit #', 12], ['PR number', 14], ['PO number', 14], ['Received', 16], ['Outstanding', 16], ['Profit excl. VAT', 16], ['Vendor invoice VAT', 13], ['Request ID', 22], ['Notes', 24], ['Vendor paid', 13],
   ].map(([header, width]) => ({ header, width }));
   const date = (d) => d ? new Date(d + 'T00:00:00Z') : null;
   for (const r of rows) {
@@ -263,7 +263,7 @@ export async function exportWorkbook(rows, label, statusName, mapUrl = () => nul
       j.seq, label(r.branch), date(r.requestDate), j.vendor, url ? { text: 'Open Map', hyperlink: url } : null, r.report || null, no && /^\d+$/.test(no) ? Number(no) : no,
       r.cost, r.amount, statusName(r.status), r.complete ? 'Complete' : null, date(r.completionDate), null, null, null, j.work_receiving, date(r.dueDate), j.signed,
       r.visit || null, r.invoice?.pr_number, r.invoice?.po_number, r.invoice ? r.received : null, null, r.profit,
-      r.cost !== null ? (j.vendor_cost_vat === 'none' ? 'No VAT' : 'Included') : null, j.request_id, [j.notes, r.invoice?.notes].filter(Boolean).join(' · ') || null,
+      r.cost !== null ? (j.vendor_cost_vat === 'none' ? 'No VAT' : 'Included') : null, j.request_id, [j.notes, r.invoice?.notes].filter(Boolean).join(' · ') || null, !r.vendorItem ? null : r.vendorDue ? 'Not paid' : 'Paid',
     ]);
     const n = x.number;
     if (r.profitAsEntered !== null) {
@@ -281,7 +281,7 @@ export async function exportWorkbook(rows, label, statusName, mapUrl = () => nul
   tot.font = { bold: true };
   [8, 9, 13, 14, 15, 22, 23, 24].forEach(c => { ws.getColumn(c).numFmt = '"SAR" #,##0.00'; });
   ws.getColumn(3).numFmt = 'd-mmm'; ws.getColumn(12).numFmt = 'dd-mmm-yy'; ws.getColumn(17).numFmt = 'd-mmm-yy';
-  ws.autoFilter = { from: 'A1', to: `AA${last}` };
+  ws.autoFilter = { from: 'A1', to: `AB${last}` };
 
   const wp = wb.addWorksheet('Payments', { views: [{ state: 'frozen', ySplit: 1 }] });
   wp.columns = [['Invoice #', 10], ['Amount', 14], ['Paid on', 13], ['Reference', 20], ['Notes', 50]].map(([header, width]) => ({ header, width }));

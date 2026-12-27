@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { branchLabel, BRANCHES } from '../branchData';
 import { Modal } from '../views/FinancialTracker';
-import { known, money, sar, parseMoney, r2 } from './calc';
+import { matchRow, known, money, sar, parseMoney, r2 } from './calc';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
 const sum = (list) => r2(list.reduce((s, x) => s + Number(x.amount), 0));
@@ -39,7 +39,9 @@ export default function VendorDues({ items, rows, insert, update, remove, say })
     if (!n) return say('Enter the amount, for example 1250.50', true);
     setBusy(true);
     const name = sameName(vendor);
-    if (await insert('vendor_item', { vendor: name, branch_number: branchNo(branch), amount: n, notes: note.trim() || null })) { setVendor(name); setBranch(''); setAmount(''); setNote(''); document.getElementById('ft-v-branch')?.focus(); }
+    const item = { vendor: name, branch_number: branchNo(branch), amount: n, notes: note.trim() || null };
+    const match = matchRow(item, rows);               // the one list row this stands for turns red
+    if (await insert('vendor_item', { ...item, job_id: match?.job.id || null })) { setVendor(name); setBranch(''); setAmount(''); setNote(''); document.getElementById('ft-v-branch')?.focus(); }
     setBusy(false);
   };
   const toggle = (id) => setPick(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });

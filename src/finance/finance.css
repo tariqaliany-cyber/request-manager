@@ -195,3 +195,11 @@ td.num .ft-in { text-align: right; }
 .ft-map { display: block; padding: 8px 10px; color: #8A3D1A; text-decoration: underline; text-underline-offset: 3px; }
 .ft-table .ft-na.has { color: inherit; } .ft-table .ft-na.neg { color: #A32D20; }
 .ft-table .ft-todo { margin-right: 0; }
+
+/* Vendor paid circle */
+.ft-table td.ft-c-cost { padding-right: 30px; }
+.ft-vdot { background: none; border: 0; padding: 0; } .ft-vdot i { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #B9AC9A; font-style: normal; font-size: 11px; font-weight: 700; line-height: 1; color: #fff; }
+.ft-vdot.due i { background: #D8392B; border-color: #D8392B; box-shadow: 0 0 0 3px rgba(216,57,43,.2); } .ft-vdot.paid i { background: #3F8447; border-color: #3F8447; }
+.ft-c-cost .ft-vdot { display: flex; align-items: center; justify-content: center; position: absolute; right: 0; top: 0; width: 32px; height: 100%; }
+.ft-vdot:hover i { border-color: #D8392B; }
+.ft-mvend { position: absolute; right: 12px; bottom: 10px; z-index: 1; } .ft-vdot.text { display: flex; align-items: center; gap: 6px; font-size: 11.5px; min-height: 36px; max-width: 104px; text-align: left; line-height: 1.2; color: var(--mute); } .ft-vdot.text i { flex: none; } .ft-vdot.text.due { color: #A32D20; font-weight: 700; }

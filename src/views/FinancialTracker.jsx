@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useMemo, useCallback, useRef } from 'rea
 import { canAccessFinance, STATUS as REQUEST_STATUS } from '../storage';
 import { BRANCHES, branchLabel, getBranchInfo } from '../branchData';
 import { supabaseStore } from '../finance/store';
-import { buildRows, totals, FIN_STATUS, money, sar, known, parseMoney, isPending, canSelect, soaLines, soaTotal, r2, planStatus } from '../finance/calc';
+import { buildRows, totals, FIN_STATUS, money, sar, known, parseMoney, isPending, canSelect, soaLines, soaTotal, r2, planStatus, matchItem } from '../finance/calc';
 import InvoiceEditor from '../finance/InvoiceEditor';
 import ImportDialog from '../finance/ImportDialog';
 import AddRequests from '../finance/AddRequests';
@@ -90,7 +90,12 @@ function Tracker({ store, onOpenRequest }) {
     return { ...d, [key]: i < 0 ? [...list, row] : list.map(x => x.id === row.id ? row : x) };
   });
   const run = async (fn, ok = 'Saved') => { try { const r = await fn(); if (ok) say(ok); return r ?? true; } catch (e) { say(e.message, true); return false; } };
-  const update = (kind, id, patch) => run(async () => { const r = await store.update(kind, id, patch); put(kind, r); return r; });
+  const update = (kind, id, patch) => run(async () => {
+    const r = await store.update(kind, id, patch); put(kind, r);
+    // The vendor's unpaid entry follows its row (done in the database), so read it back
+    if (kind === 'job' && ['vendor', 'vendor_cost', 'branch_number'].some(k => k in patch)) setData(await store.load());
+    return r;
+  });
   const insert = (kind, row) => run(async () => { const r = await store.insert(kind, row); put(kind, r); return r; });
   const remove = (kind, id) => run(async () => {
     await store.remove(kind, id);
@@ -152,13 +157,22 @@ function Tracker({ store, onOpenRequest }) {
     applyStatus(row, status);
   };
 
+  // The circle beside the vendor amount: empty → red (not paid, goes on the Vendors tab) → green (paid)
+  const vendorTap = async (r) => {
+    if (r.vendorItem) return setDialog({ vend: r });
+    if (!r.vendor) return say('Enter the vendor first.', true);
+    const typed = matchItem(r, data.vendor_items);      // already typed on the Vendors tab: link it, don't add it twice
+    if (typed) return update('vendor_item', typed.id, { job_id: r.job.id });
+    if (await insert('vendor_item', { vendor: r.vendor, branch_number: r.branch, amount: r.cost, job_id: r.job.id })) say(`Not paid: ${r.vendor}, ${money(r.cost)}`);
+  };
+
   // ── View ──
   const visible = useMemo(() => {
     const phrase = q.toLowerCase().trim().replace(/\s+/g, ' ');
     const words = phrase.split(' ').filter(Boolean);
     const hay = (r) => [branchLabel(r.branch), r.visit, r.vendor, r.report, r.job?.request_id, r.invoice?.invoice_no, r.invoice?.pr_number, r.invoice?.po_number, r.invoice?.notes,
       r.job?.notes, known(r.amount) ? money(r.amount) + ' ' + r.amount : '', r.requestDate, r.completionDate].join(' ').toLowerCase() + ' ';
-    let v = rows.filter(r => (status === 'open' ? r.open : status === 'pending' ? isPending(r) : !status || r.status === status) && (!redOnly || r.red));
+    let v = rows.filter(r => (status === 'vdue' ? r.vendorDue : status === 'open' ? r.open : status === 'pending' ? isPending(r) : !status || r.status === status) && (!redOnly || r.red));
     if (words.length) {
       // "Herfy 34" typed in full means that branch, not every row with a 34 somewhere in it
       const branch = v.filter(r => branchLabel(r.branch).toLowerCase() === phrase || r.visit.toLowerCase() === phrase || (/^\d+$/.test(phrase) && r.invoice?.invoice_no === phrase));
@@ -228,6 +242,7 @@ function Tracker({ store, onOpenRequest }) {
             <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Payment status">
               <option value="">All statuses</option>
               <option value="open">Work not done yet ({rows.filter(r => r.open).length})</option>
+              <option value="vdue">Vendor not paid ({rows.filter(r => r.vendorDue).length})</option>
               <option value="pending">Pending for statement</option>
               {Object.entries(FIN_STATUS).map(([k, s]) => <option key={k} value={k}>{s.en} ({rows.filter(r => r.status === k).length})</option>)}
             </select>
@@ -251,13 +266,13 @@ function Tracker({ store, onOpenRequest }) {
                 ))}
               </tr></thead>
               <tbody>
-                {visible.map(r => <Row key={r.key} pickStatus={pickStatus} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} update={update} setAmount={setAmount} setOnRow={setOnRow} setInvoiceNo={setInvoiceNo} say={say} />)}
+                {visible.map(r => <Row key={r.key} vendorTap={vendorTap} pickStatus={pickStatus} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} update={update} setAmount={setAmount} setOnRow={setOnRow} setInvoiceNo={setInvoiceNo} say={say} />)}
               </tbody>
             </table>
           </div>
 
           <div className="ft-list">
-            {visible.map(r => <MobileCard key={r.key} pickStatus={pickStatus} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} />)}
+            {visible.map(r => <MobileCard key={r.key} vendorTap={vendorTap} pickStatus={pickStatus} r={r} checked={sel.has(r.key)} toggle={toggle} open={() => setOpen(r.key)} />)}
           </div>
           {!visible.length && <div className="ft-empty">Nothing matches these filters.</div>}
 
@@ -281,6 +296,7 @@ function Tracker({ store, onOpenRequest }) {
         for (const x of list) { if (!await insert('job', x)) break; n++; }
         if (n === list.length) { setDialog(null); say(`Added ${n}`); }
       }} />}
+      {dialog?.vend && <VendorDialog row={dialog.vend} update={update} remove={remove} onClose={() => setDialog(null)} />}
       {dialog?.partial && <PartialDialog row={dialog.partial} onClose={() => setDialog(null)} onSave={v => applyStatus(dialog.partial, 'partially_paid', v)} />}
       {dialog?.unpay && (
         <Modal title={`Change to ${statusName(dialog.status)}?`} onClose={() => setDialog(null)} small>
@@ -352,6 +368,32 @@ export function StatusSelect({ r, onPick }) {
   );
 }
 
+// Red = this vendor amount is still to be paid, green = paid, empty = not marked.
+function VendorDot({ r, onTap, text }) {
+  if (!r.job || !(r.cost > 0)) return null;
+  const st = !r.vendorItem ? 'none' : r.vendorDue ? 'due' : 'paid';
+  const name = { none: 'Vendor not marked', due: 'Vendor not paid', paid: 'Vendor paid' }[st];
+  return <button type="button" className={`ft-vdot ${st} ${text ? 'text' : ''}`} title={name} aria-label={`${name}: ${branchLabel(r.branch)} ${r.visit}`} onClick={() => onTap(r)}><i aria-hidden="true">{st === 'paid' ? '✓' : ''}</i>{text && <span>{name}</span>}</button>;
+}
+
+function VendorDialog({ row, onClose, update, remove }) {
+  const v = row.vendorItem;
+  const [date, setDate] = useState(v.transferred_on || today());
+  const done = (ok) => ok && onClose();
+  return (
+    <Modal title={`${v.vendor}: ${sar(v.amount)}`} onClose={onClose} small>
+      <p>{branchLabel(row.branch)}, visit {row.visit}. {v.transferred ? `Paid${v.transferred_on ? ` on ${v.transferred_on}` : ''}.` : 'Not paid yet.'}</p>
+      {Number(v.amount) !== row.cost && <p className="ft-warn">The Vendors tab has {money(v.amount)}, and this row has {money(row.cost)}.</p>}
+      {!v.transferred && <label className="ft-field"><span>Payment date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>}
+      <div className="ft-foot">
+        <button className="ft-btn" onClick={async () => done(await remove('vendor_item', v.id))}>Clear the mark</button>
+        {v.transferred ? <button className="ft-btn ft-red" onClick={async () => done(await update('vendor_item', v.id, { transferred: false, transferred_on: null }))}>Not paid yet</button>
+          : <button className="ft-btn ft-primary" onClick={async () => done(await update('vendor_item', v.id, { transferred: true, transferred_on: date || null }))}>Mark paid</button>}
+      </div>
+    </Modal>
+  );
+}
+
 function PartialDialog({ row, onClose, onSave }) {
   const [text, setText] = useState(row.received > 0 && row.received < row.amount ? String(row.received) : '');
   const n = parseMoney(text), ok = n > 0 && n < row.amount;
@@ -366,7 +408,7 @@ function PartialDialog({ row, onClose, onSave }) {
   );
 }
 
-function Row({ pickStatus, r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnRow, say }) {
+function Row({ vendorTap, pickStatus, r, checked, toggle, open, update, setInvoiceNo, setAmount, setOnRow, say }) {
   const j = r.job, inv = r.invoice;
   const cell = (value, type, label, onSave, show) => <Cell value={value} type={type} show={show} label={label} say={say} onSave={v => onSave(v === '' ? null : v)} />;
   const job = (field, type, label, show, value = j?.[field]) => j ? cell(value, type, label, v => update('job', j.id, { [field]: v }), show) : <span className="ft-na" />;
@@ -384,7 +426,7 @@ function Row({ pickStatus, r, checked, toggle, open, update, setInvoiceNo, setAm
     invoiceNo: () => <td className={`ft-c-invoiceNo ${r.red ? 'red' : ''}`}>
       <Cell value={inv?.invoice_no} show={inv ? undefined : j?.source?.invoice || undefined} label="invoice number" say={say} onSave={v => setInvoiceNo(r, v)} />
       {inv && <button className="ft-flag" title={r.red ? 'Remove red highlight' : 'Highlight in red'} aria-label="Toggle red highlight" aria-pressed={r.red} onClick={() => setOnRow(r, { red_flag: !r.red })} />}</td>,
-    cost: () => <td className="num">{job('vendor_cost', 'money', 'vendor invoice', m(r.cost))}</td>,
+    cost: () => <td className="num ft-c-cost">{job('vendor_cost', 'money', 'vendor invoice', m(r.cost))}<VendorDot r={r} onTap={vendorTap} /></td>,
     amount: () => <td className="num">{invc(r.amount, 'money', 'company invoice', v => setAmount(r, v), m(r.amount))}</td>,
     status: () => <td><StatusSelect r={r} onPick={pickStatus} /></td>,
     jobStatus: () => <td>{j && (r.open ? <button className="ft-cell" onClick={open} title={r.request ? 'Status of the maintenance request' : 'No request linked'}><Todo r={r} /></button>
@@ -411,12 +453,13 @@ function Row({ pickStatus, r, checked, toggle, open, update, setInvoiceNo, setAm
   );
 }
 
-function MobileCard({ pickStatus, r, checked, toggle, open }) {
+function MobileCard({ vendorTap, pickStatus, r, checked, toggle, open }) {
   const inv = r.invoice, j = r.job;
   return (
     <div className={`ft-mcard ${checked && canSelect(r) ? 'on' : ''} ${r.open ? 'todo' : ''}`}>
       <label className="ft-mcheck"><input type="checkbox" checked={checked && canSelect(r)} disabled={!canSelect(r)} onChange={() => toggle(r.key)} aria-label={`Include invoice ${inv?.invoice_no || ''} in statement`} /></label>
       <span className="ft-mstat"><StatusSelect r={r} onPick={pickStatus} /></span>
+      <span className="ft-mvend"><VendorDot r={r} onTap={vendorTap} text /></span>
       <button className="ft-mbody" onClick={open}>
         <span className="ft-mtop"><b>{j?.seq ? <small>#{j.seq}</small> : null} {branchLabel(r.branch)}{r.visit && <small> · Visit {r.visit}</small>}</b></span>
         <span className="ft-mmeta">
