@@ -4,8 +4,9 @@ import { Modal, Status } from '../views/FinancialTracker';
 import { money, sar, known, parseMoney, addDays, VAT } from './calc';
 
 // Everything about one invoice (or one job not invoiced yet). Each field saves on leaving it.
-export default function InvoiceEditor({ row, requests, onClose, update, insert, remove, setInvoiceNo }) {
-  const inv = row.invoice;
+export default function InvoiceEditor({ row: openRow, setAmount, setOnRow, requests, onClose, update, insert, remove, setInvoiceNo }) {
+  const row = openRow.group;                 // the whole invoice, whichever of its rows was opened
+  const inv = row.invoice, shared = row.jobs.length > 1;
   const saveInv = (patch) => update('invoice', inv.id, patch);
   return (
     <Modal side title={inv ? `Invoice ${inv.invoice_no}` : `${row.branches.map(b => branchLabel(b)).join(', ')}: not invoiced`} onClose={onClose}>
@@ -14,16 +15,17 @@ export default function InvoiceEditor({ row, requests, onClose, update, insert, 
       <section>
         <h3>Invoice</h3>
         <div className="ft-grid">
-          <Field label="Invoice number" value={inv?.invoice_no} onSave={v => setInvoiceNo(row, v || '')} />
+          <Field label="Invoice number" value={inv?.invoice_no} onSave={v => shared ? (v ? saveInv({ invoice_no: v }) : false) : setInvoiceNo(openRow, v || '')} />
           {inv && <>
-            <Field label="Amount incl. VAT (SAR)" type="money" value={inv.amount} onSave={v => saveInv({ amount: v })} />
+            {shared ? <div className="ft-field"><span>Total incl. VAT (sum of its jobs)</span><b className="ft-ro">{money(row.amount)}</b></div>
+              : <Field label="Amount incl. VAT (SAR)" type="money" value={row.amount} onSave={v => setAmount(openRow, v)} />}
             <Field label="PR number" value={inv.pr_number} onSave={v => saveInv({ pr_number: v })} />
             <Field label="PO number" value={inv.po_number} onSave={v => saveInv({ po_number: v })} />
-            <Field label="Due date" type="date" value={inv.due_date} onSave={v => saveInv({ due_date: v })} />
-            <label className="ft-check ft-redtoggle"><input type="checkbox" checked={inv.red_flag} onChange={e => saveInv({ red_flag: e.target.checked })} /> Red highlight</label>
+            <Field label={shared ? `Due date, row #${openRow.job.seq ?? ''}` : 'Due date'} type="date" value={openRow.dueDate} onSave={v => setOnRow(openRow, { due_date: v })} />
+            <label className="ft-check ft-redtoggle"><input type="checkbox" checked={openRow.red} onChange={e => setOnRow(openRow, { red_flag: e.target.checked })} /> Red highlight</label>
           </>}
         </div>
-        {inv && !inv.due_date && row.completionDate && <button className="ft-link" onClick={() => saveInv({ due_date: addDays(row.completionDate, 30) })}>Set due date to completion + 30 days ({addDays(row.completionDate, 30)})</button>}
+        {inv && !openRow.dueDate && openRow.completionDate && <button className="ft-link" onClick={() => setOnRow(openRow, { due_date: addDays(openRow.completionDate, 30) })}>Set due date to completion + 30 days ({addDays(openRow.completionDate, 30)})</button>}
         {!inv && <p className="ft-hint">Enter a number to create the invoice. Using an existing number links this job to that invoice.</p>}
         {inv && <Field label="Notes" value={inv.notes} onSave={v => saveInv({ notes: v })} />}
       </section>
@@ -32,7 +34,7 @@ export default function InvoiceEditor({ row, requests, onClose, update, insert, 
 
       <section>
         <h3>{row.jobs.length > 1 ? `Jobs on this invoice (${row.jobs.length})` : 'Job'}</h3>
-        {row.jobs.map(j => <Job key={j.id} j={j} multi={row.jobs.length > 1} requests={requests} update={update} remove={remove} hasInvoice={!!inv} />)}
+        {row.jobs.map(j => <Job key={j.id} j={j} multi={shared} saveAmount={v => setAmount({ ...openRow, job: j }, v)} requests={requests} update={update} remove={remove} hasInvoice={!!inv} />)}
         {!row.jobs.length && <p className="ft-hint">No job is linked to this invoice.</p>}
       </section>
 
@@ -85,19 +87,20 @@ function Payments({ row, insert, remove }) {
   );
 }
 
-function Job({ j, multi, requests, update, remove, hasInvoice }) {
+function Job({ j, multi, saveAmount, requests, update, remove, hasInvoice }) {
   const save = (patch) => update('job', j.id, patch);
   const branch = branchLabel(j.branch_number);
   const options = requests.filter(q => q.branch_number === j.branch_number || q.id === j.request_id);
   return (
     <div className="ft-job">
-      {multi && <div className="ft-job-h"><b>{branch}</b>{known(j.amount) && <span>{Number(j.amount) === 0 ? 'No charge' : `Share ${money(j.amount)}`}</span>}</div>}
+      {multi && <div className="ft-job-h"><b>{j.seq ? `#${j.seq} ` : ''}{branch}</b>{known(j.amount) && Number(j.amount) === 0 && <span>No charge</span>}</div>}
       <div className="ft-grid">
         <Field label="Branch" value={j.branch_number} list="ft-branches" onSave={v => v ? save({ branch_number: v.replace(/^herfy\s*/i, '') }) : false} />
         <Field label="Vendor" value={j.vendor} onSave={v => save({ vendor: v })} />
         <Field label="Request date" type="date" value={j.request_date} onSave={v => save({ request_date: v })} />
         <Field label="Completion date" type="date" value={j.completion_date} onSave={v => save({ completion_date: v })} />
         <Field label="Service report number" value={j.report_number} onSave={v => save({ report_number: v })} />
+        {multi && <Field label="Amount incl. VAT (SAR)" type="money" value={j.amount} onSave={saveAmount} />}
         <Field label="Vendor cost (SAR)" type="money" value={j.vendor_cost} onSave={v => save({ vendor_cost: v })} />
         <label className="ft-field"><span>VAT in vendor cost</span>
           <select value={j.vendor_cost_vat} onChange={e => save({ vendor_cost_vat: e.target.value })}><option value="included">15% included</option><option value="none">Vendor charged no VAT</option></select></label>

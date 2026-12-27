@@ -9,7 +9,7 @@ export default function Statement({ rows, sel, toggle, lines, onPending, onClear
   const [busy, setBusy] = useState(false);
   useEffect(() => { import('./soaAssets.js').then(a => setLogo(a.SOA_LOGO)); }, []);
   const open = rows.filter(canSelect);
-  const notDone = open.filter(r => sel.has(r.invoice.id) && !isPending(r));
+  const notDone = open.filter(r => sel.has(r.key) && !isPending(r));
   return (
     <div className="ft-soa">
       <div className="ft-soa-side">
@@ -20,15 +20,15 @@ export default function Statement({ rows, sel, toggle, lines, onPending, onClear
         <div className="ft-soa-list">
           {open.map(r => (
             <label key={r.key}>
-              <input type="checkbox" checked={sel.has(r.invoice.id)} onChange={() => toggle(r.invoice.id)} />
-              <span><b className={r.invoice.red_flag ? 'ft-redno' : ''}>{r.invoice.invoice_no}</b> {r.soaBranches.map(b => branchLabel(b)).join(', ')}{r.status === 'partially_paid' && <small>part paid</small>}{!r.complete && <small>job not complete</small>}</span>
+              <input type="checkbox" checked={sel.has(r.key)} onChange={() => toggle(r.key)} />
+              <span><b className={r.red ? 'ft-redno' : ''}>{r.invoice.invoice_no}</b> {branchLabel(r.branch)}{r.status === 'partially_paid' && <small>part paid</small>}{!r.complete && <small>job not complete</small>}</span>
               <span>{money(r.outstanding)}</span>
             </label>
           ))}
           {!open.length && <p>No open invoices.</p>}
         </div>
         {notDone.length > 0 && <p className="ft-warn">The statement says every listed job is complete, but invoice {notDone.map(r => r.invoice.invoice_no).join(', ')} is not marked complete.</p>}
-        <div className="ft-soa-total"><span>{lines.length} invoices</span><b>{sar(soaTotal(lines))}</b></div>
+        <div className="ft-soa-total"><span>{lines.length} lines</span><b>{sar(soaTotal(lines))}</b></div>
         <button className="ft-btn ft-primary ft-wide" disabled={!lines.length || busy} onClick={async () => { setBusy(true); await onPdf(); setBusy(false); }}>{busy ? 'Preparing…' : 'Generate SOA PDF'}</button>
         <p className="ft-hint">Ticking an invoice only puts it on the statement. It never changes its payment status.</p>
       </div>

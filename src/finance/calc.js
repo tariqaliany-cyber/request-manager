@@ -4,7 +4,8 @@
 //  • Invoice amounts include VAT, as in the HF Projects workbook.
 //  • Gross profit is worked out WITHOUT VAT on both sides. A vendor cost is
 //    VAT-inclusive unless the job says the vendor charged no VAT.
-//  • One invoice = one total, however many jobs or requests it covers.
+//  • One row per job. Jobs sharing an invoice number keep their own amounts and
+//    the invoice total is the sum, so nothing is counted twice.
 
 export const VAT = 0.15;
 
@@ -59,37 +60,58 @@ const uniq = (a) => [...new Set(a.filter(has))];
 const minOf = (a) => a.filter(Boolean).sort()[0] || null;
 const maxOf = (a) => a.filter(Boolean).sort().at(-1) || null;
 
-// Jobs marked 0 on an invoice (e.g. "FREE") don't set its statement date/branch.
-const pricedJobs = (jobs) => {
-  const p = jobs.filter(j => !(known(j.amount) && Number(j.amount) === 0));
-  return p.length ? p : jobs;
-};
-
-function makeRow(invoice, jobs, payments) {
-  const amount = invoice ? (known(invoice.amount) ? Number(invoice.amount) : null) : null;
+// One row per job, exactly like the workbook's Project sheet. Jobs that share an
+// invoice number each keep their own amount; the invoice total is their sum.
+function invoiceRows(invoice, jobs, payments) {
+  const priced = jobs.some(j => known(j.amount));
+  const total = priced ? sum(jobs.filter(j => known(j.amount)).map(j => j.amount)) : known(invoice.amount) ? Number(invoice.amount) : null;
   const received = sum(payments.map(p => p.amount));
-  const outstanding = amount === null ? null : r2(amount - received);
-  const costMissing = jobs.some(j => !known(j.vendor_cost));
-  const cost = !jobs.length || costMissing ? null : sum(jobs.map(j => j.vendor_cost));
-  const vat = invoice && known(invoice.vat_rate) ? Number(invoice.vat_rate) : VAT;
-  const canProfit = amount !== null && cost !== null;
-  const priced = pricedJobs(jobs);
-  return {
-    key: invoice ? 'i:' + invoice.id : 'j:' + jobs[0].id,
-    invoice, jobs, payments, amount, received, outstanding, cost, costMissing,
-    profit: canProfit ? r2(amount / (1 + vat) - jobs.reduce((s, j) => s + netCost(j), 0)) : null,
-    profitAsEntered: canProfit ? r2(amount - cost) : null,      // the workbook's own "Profit" column
-    status: invoiceStatus(invoice, received, amount),
-    noCharge: !invoice && jobs.every(j => known(j.amount) && Number(j.amount) === 0),
-    complete: jobs.length > 0 && priced.every(j => j.job_status === 'complete'),
-    seq: Math.min(...(priced.length ? priced : [{ seq: Infinity }]).map(j => j.seq ?? Infinity)),
+  const costMissing = !jobs.length || jobs.some(j => !known(j.vendor_cost));
+  const vat = known(invoice.vat_rate) ? Number(invoice.vat_rate) : VAT;
+  const group = {
+    invoice, jobs, payments, amount: total, received,
+    outstanding: total === null ? null : r2(total - received),
+    status: invoiceStatus(invoice, received, total),
+    completionDate: maxOf(jobs.map(j => j.completion_date)),
     branches: uniq(jobs.map(j => j.branch_number)),
-    soaBranches: uniq(priced.map(j => j.branch_number)),
-    vendors: uniq(jobs.map(j => j.vendor)),
-    reports: uniq(jobs.map(j => j.report_number || j.request_id)),
-    requestDate: minOf(jobs.map(j => j.request_date)),
-    completionDate: maxOf(priced.map(j => j.completion_date)),
-    dueDate: invoice?.due_date || null,
+    profit: total === null || costMissing ? null : r2(total / (1 + vat) - jobs.reduce((s, j) => s + netCost(j), 0)),
+  };
+  const share = (j) => known(j.amount) ? Number(j.amount) : !priced && jobs.length === 1 ? total : null;
+  // Payments belong to the invoice; they settle its jobs in list order.
+  const list = jobs.length ? jobs : [null];
+  const payable = list.filter(j => !j || !(share(j) === 0));
+  let left = received;
+  const paid = new Map(list.map(j => [j, 0]));
+  payable.forEach((j, i) => {
+    const amt = j ? share(j) : total;
+    const take = i === payable.length - 1 || amt === null ? left : Math.min(left, amt);
+    paid.set(j, r2(take)); left = r2(left - take);
+  });
+  return list.map(j => makeRow(j, group, j ? share(j) : total, paid.get(j), vat));
+}
+
+function makeRow(job, group, amount, received, vat = VAT) {
+  const invoice = group.invoice;
+  const cost = job && known(job.vendor_cost) ? Number(job.vendor_cost) : null;
+  const canProfit = !!invoice && amount !== null && cost !== null;
+  return {
+    key: job ? 'j:' + job.id : 'i:' + invoice.id,
+    job, invoice, group, amount, received, cost,
+    outstanding: !invoice || amount === null ? null : r2(amount - received),
+    profit: canProfit ? r2(amount / (1 + vat) - netCost(job)) : null,
+    profitAsEntered: canProfit ? r2(amount - cost) : null,      // the workbook's own "Profit" column
+    status: invoice && amount === 0 ? group.status : invoiceStatus(invoice, received, amount),
+    noCharge: !invoice && amount === 0,
+    complete: job?.job_status === 'complete',
+    seq: job?.seq ?? Infinity,
+    branch: job?.branch_number || '',
+    vendor: job?.vendor || '',
+    report: job?.report_number || '',
+    requestDate: job?.request_date || null,
+    completionDate: job?.completion_date || null,
+    // A job on a shared invoice may have its own due date and red mark
+    dueDate: job?.due_date || invoice?.due_date || null,
+    red: !!invoice && (job?.red_flag ?? invoice.red_flag),
   };
 }
 
@@ -101,24 +123,26 @@ export function buildRows({ invoices, jobs, payments }) {
   for (const p of payments) push(paysBy, p.invoice_id, p);
   const bySeq = (a, b) => (a.seq ?? 1e9) - (b.seq ?? 1e9);
   return [
-    ...invoices.map(i => makeRow(i, (jobsBy.get(i.id) || []).sort(bySeq), paysBy.get(i.id) || [])),
-    ...loose.map(j => makeRow(null, [j], [])),
+    ...invoices.flatMap(i => invoiceRows(i, (jobsBy.get(i.id) || []).sort(bySeq), paysBy.get(i.id) || [])),
+    ...loose.map(j => makeRow(j, { invoice: null, jobs: [j], payments: [], amount: null, received: 0, outstanding: null, status: 'not_invoiced', branches: [j.branch_number], completionDate: j.completion_date, profit: null },
+      known(j.amount) ? Number(j.amount) : null, 0)),
   ].sort((a, b) => (a.seq === b.seq ? 0 : a.seq - b.seq));
 }
 
 export function totals(rows) {
   const inv = rows.filter(r => r.invoice);
-  const withAmount = inv.filter(r => r.amount !== null);
+  const groups = [...new Set(inv.map(r => r.group))];
+  const withAmount = groups.filter(g => g.amount !== null);
   const withProfit = inv.filter(r => r.profit !== null);
   return {
-    invoiced: sum(withAmount.map(r => r.amount)),
-    received: sum(inv.map(r => r.received)),
-    outstanding: sum(withAmount.map(r => r.outstanding)),
+    invoiced: sum(withAmount.map(g => g.amount)),
+    received: sum(groups.map(g => g.received)),
+    outstanding: sum(withAmount.map(g => g.outstanding)),
     profit: sum(withProfit.map(r => r.profit)),
     profitAsEntered: sum(withProfit.map(r => r.profitAsEntered)),
-    invoiceCount: inv.length,
-    openCount: withAmount.filter(r => r.outstanding > 0).length,
-    amountMissing: inv.length - withAmount.length,
+    invoiceCount: groups.length,
+    openCount: withAmount.filter(g => g.outstanding > 0).length,
+    amountMissing: groups.length - withAmount.length,
     profitExcluded: inv.length - withProfit.length,
   };
 }
@@ -130,9 +154,9 @@ export const canSelect = (r) => !!r.invoice && r.amount !== null && r.outstandin
 export const isPending = (r) => canSelect(r) && r.complete;
 
 export function soaLines(rows, selected, label) {
-  return rows.filter(r => canSelect(r) && selected.has(r.invoice.id)).map((r, i) => ({
+  return rows.filter(r => canSelect(r) && selected.has(r.key)).map((r, i) => ({
     n: i + 1,
-    branch: r.soaBranches.map(label).join(', '),
+    branch: label(r.branch),
     amount: r.outstanding,           // full amount, or what is left after part payments
     invoiceNo: r.invoice.invoice_no,
     date: r.completionDate || '',

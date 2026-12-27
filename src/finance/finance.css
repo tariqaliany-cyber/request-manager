@@ -48,8 +48,9 @@
 .ft-table tr.on td { background: #FCF1EA; }
 .ft-table tbody tr:hover td { background: #FBF5EC; }
 .ft-c-check { width: 44px; min-width: 44px; text-align: center !important; font-size: 11px; left: 0; position: sticky !important; z-index: 1; }
-.ft-c-branch { left: 44px; position: sticky !important; z-index: 1; min-width: 128px; }
-.ft-table th.ft-c-check, .ft-table th.ft-c-branch { z-index: 3; }
+.ft-c-seq { width: 40px; min-width: 40px; left: 44px; position: sticky !important; z-index: 1; text-align: center; color: var(--mute); }
+.ft-c-branch { left: 84px; position: sticky !important; z-index: 1; min-width: 128px; }
+.ft-table th.ft-c-check, .ft-table th.ft-c-seq, .ft-table th.ft-c-branch { z-index: 3; }
 .ft-table td.ft-c-check input { vertical-align: middle; }
 .ft-cell, .ft-na, .ft-table td.num:not(:has(button,span)) { display: block; width: 100%; padding: 8px 10px; }
 .ft-table td.ft-strong, .ft-table td.neg, .ft-table td.num { text-align: right; }
@@ -151,3 +152,6 @@ td.num .ft-in { text-align: right; }
   .ft-scrim { padding: 0; align-items: flex-end; } .ft-modal, .side .ft-modal { width: 100%; max-height: 94dvh; border-radius: 16px 16px 0 0; } .ft-scrim.side { align-items: flex-end; } .ft-modal-b { padding: 14px 14px 24px; }
   .ft-imp-sum { grid-template-columns: repeat(3, 1fr); }
 }
+
+.ft-ro { height: 42px; display: flex; align-items: center; font-size: 16px; }
+.ft-mtop b small { color: var(--mute); font-weight: 500; font-size: 13px; }

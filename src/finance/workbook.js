@@ -176,16 +176,17 @@ export function planImport(rows, { invoices, jobs, requests }, branchExists) {
     const priced = g.filter(i => i.amount > 0);
     if (exists) g.forEach(i => i.notes.push({ review: true, text: `Invoice ${no} is already in the tracker; the job is linked to it and its total is not changed.` }));
     else if (g.length > 1 && priced.length <= 1) g.forEach(i => i.notes.push({ text: `Invoice ${no} covers rows ${g.map(x => '#' + x.seq).join(' and ')}; its total is counted once.` }));
+    else if (priced.length > 1 && !priced.every(i => r2(i.amount) === r2(priced[0].amount)))
+      g.forEach(i => i.notes.push({ text: `Invoice ${no} is on rows ${g.map(x => '#' + x.seq).join(' and ')}; each row keeps its own amount.` }));
     else if (priced.length > 1) {
-      const same = priced.every(i => r2(i.amount) === r2(priced[0].amount));
       const total = r2(priced.reduce((s, i) => s + i.amount, 0));
       const f = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2 });
       questions.push({
         id: 'inv:' + no, title: `Invoice ${no} is on ${g.length} rows`,
         text: g.map(i => `#${i.seq} ${i.branchText}: ${f(r2(i.amount ?? 0))}`).join(' · '),
         options: [
-          ...(same ? [{ v: 'once', label: `One invoice, total repeated: ${f(r2(priced[0].amount))}` }] : []),
-          { v: 'sum', label: `One invoice, amounts add up: ${f(total)}` },
+          { v: 'once', label: `The total is repeated: ${f(r2(priced[0].amount))}` },
+          { v: 'sum', label: `Each row is its own amount: ${f(total)}` },
           { v: 'skip', label: 'Not sure, leave these rows out for now' },
         ], items: g,
       });
@@ -224,6 +225,8 @@ export function buildPayload(plan, answers, links, existingInvoices, uuid = () =
       notes: 'Marked "Completed" in the workbook; payment date not recorded.', import_key: main.key + ':payment',
     });
   }
+  const mainOf = (it) => { const g = groups.get(it.invoiceNo); return g && (g.find(i => i.amount > 0) || g[0]); };
+  const shared = (it) => (groups.get(it.invoiceNo)?.length || 0) > 1;
   for (const it of take) out.jobs.push({
     id: uuid(), seq: it.seq, invoice_id: it.invoiceNo ? ids.get(it.invoiceNo) : null,
     request_id: it.requestId || links[it.key] || null,
@@ -231,7 +234,9 @@ export function buildPayload(plan, answers, links, existingInvoices, uuid = () =
     job_status: /^complete/i.test(it.jobStatus) ? 'complete' : null,
     vendor: it.vendor || null, report_number: it.report && it.report !== '-' ? it.report : null,
     vendor_cost: it.cost === null ? null : r2(it.cost), vendor_cost_vat: 'included',
-    amount: it.amount === null ? null : r2(it.amount),
+    // Total repeated on every row: only the first row carries it
+    amount: it.amount === null || (answers['inv:' + it.invoiceNo] === 'once' && mainOf(it) !== it) ? null : r2(it.amount),
+    due_date: shared(it) ? it.due : null, red_flag: shared(it) ? it.red : null,
     notes: /^free$/i.test(it.signed) ? 'FREE' : null, import_key: it.key,
     source: { row: it.excelRow, seq: it.seq, branch: it.branchText, request_date: it.requestDate, vendor: it.vendor, report: it.report, invoice: it.invoiceRaw,
       vendor_cost: it.cost, vendor_cost_formula: it.costFormula, amount: it.amount, receipt: it.receipt, job_status: it.jobStatus, completion: it.completion,
@@ -251,18 +256,18 @@ export async function exportWorkbook(rows, label, statusName) {
     ['Job Status', 12], ['Completion Date', 15], ['Due', 13], ['Request ID', 22], ['Notes', 24],
   ].map(([header, width]) => ({ header, width }));
   const date = (d) => d ? new Date(d + 'T00:00:00Z') : null;
-  for (const r of rows) r.jobs.forEach((j, i) => {
-    const first = i === 0;                                 // invoice figures once per invoice
+  for (const r of rows) {
+    const j = r.job || {}, no = r.invoice?.invoice_no;
     const x = ws.addRow([
-      j.seq, label(j.branch_number), date(j.request_date), j.vendor, j.report_number, r.invoice?.invoice_no && /^\d+$/.test(r.invoice.invoice_no) ? Number(r.invoice.invoice_no) : r.invoice?.invoice_no,
-      j.vendor_cost, known(j.vendor_cost) ? (j.vendor_cost_vat === 'none' ? 'No VAT' : 'Included') : null,
-      first ? r.amount : null, first ? r.invoice?.pr_number : null, first ? r.invoice?.po_number : null, statusName(r.status),
-      first && r.invoice ? r.received : null, null, first ? r.profit : null,
-      j.job_status === 'complete' ? 'Complete' : null, date(j.completion_date), first ? date(r.dueDate) : null, j.request_id, [j.notes, first ? r.invoice?.notes : null].filter(Boolean).join(' · ') || null,
+      j.seq, label(r.branch), date(r.requestDate), j.vendor, j.report_number, no && /^\d+$/.test(no) ? Number(no) : no,
+      r.cost, r.cost !== null ? (j.vendor_cost_vat === 'none' ? 'No VAT' : 'Included') : null,
+      r.amount, r.invoice?.pr_number, r.invoice?.po_number, statusName(r.status),
+      r.invoice ? r.received : null, null, r.profit,
+      r.complete ? 'Complete' : null, date(r.completionDate), date(r.dueDate), j.request_id, [j.notes, r.invoice?.notes].filter(Boolean).join(' · ') || null,
     ]);
-    if (first && r.amount !== null) x.getCell(14).value = { formula: `I${x.number}-M${x.number}`, result: r.outstanding };
-    if (r.invoice?.red_flag) x.getCell(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } };
-  });
+    if (r.invoice && r.amount !== null) x.getCell(14).value = { formula: `I${x.number}-M${x.number}`, result: r.outstanding };
+    if (r.red) x.getCell(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } };
+  }
   const last = ws.rowCount;
   const tot = ws.addRow([]); tot.getCell(2).value = 'Total';
   for (const [c, k] of [['I', 'amount'], ['M', 'received'], ['N', 'outstanding'], ['O', 'profit']])
@@ -274,7 +279,7 @@ export async function exportWorkbook(rows, label, statusName) {
 
   const wp = wb.addWorksheet('Payments', { views: [{ state: 'frozen', ySplit: 1 }] });
   wp.columns = [['Invoice #', 10], ['Amount', 14], ['Paid on', 13], ['Reference', 20], ['Notes', 50]].map(([header, width]) => ({ header, width }));
-  for (const r of rows) for (const p of r.payments) wp.addRow([r.invoice.invoice_no, Number(p.amount), date(p.paid_on), p.reference, p.notes]);
+  for (const g of new Set(rows.map(r => r.group))) for (const p of g.payments) wp.addRow([g.invoice.invoice_no, Number(p.amount), date(p.paid_on), p.reference, p.notes]);
   wp.getColumn(2).numFmt = '#,##0.00'; wp.getColumn(3).numFmt = 'yyyy-mm-dd';
   for (const s of [ws, wp]) {
     s.getRow(1).font = { bold: true, color: { argb: 'FF3D3A35' } };
