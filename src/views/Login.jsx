@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { authenticate } from '../storage';
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, notice }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError]       = useState('');
@@ -29,6 +29,7 @@ export default function Login({ onLogin }) {
           style={{ width: '70%', maxWidth: 230, margin: '0 auto 24px', display: 'block', mixBlendMode: 'multiply' }}
         />
 
+        {notice && !error && <div className="login-error" role="status">{notice}</div>}
         {error && <div className="login-error">{error}</div>}
 
         <form onSubmit={submit}>

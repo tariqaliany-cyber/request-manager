@@ -86,6 +86,17 @@ export const authenticate = async (username, password) => {
   return null;
 };
 
+// Is Tariq really signed in to the database in this browser? A connection failure
+// is not a sign-out, so it does not send him back to the login page.
+export const hasOwnerSession = async () => {
+  const { data, error } = await supabase.auth.getSession();
+  return !!data?.session || error?.name === 'AuthRetryableFetchError';
+};
+export const onSignedOut = (fn) => {
+  const { data } = supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') fn(); });
+  return () => data.subscription.unsubscribe();
+};
+
 export const signOutSession = async () => { try { await supabase.auth.signOut(); } catch {} };
 
 // ── Photos ────────────────────────────────────────────
