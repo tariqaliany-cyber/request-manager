@@ -266,19 +266,6 @@ export default function TariqRequestDetail({ req, user, showFinance, onClose, on
               {invoiced != null ? `💰 ${formatSAR(invoiced)}` : '💰 Invoice: Not added'}
             </span>}
           </div>
-
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--gray-400)', marginBottom: 4 }}>
-              <span>Progress / نسبة التقدم</span><span>{progressPercentage}%</span>
-            </div>
-            <div style={{ background: '#F1F5F9', borderRadius: 8, height: 8, overflow: 'hidden' }}>
-              <div style={{
-                height: '100%', width: `${progressPercentage}%`,
-                background: progressPercentage >= 95 ? '#15803D' : progressPercentage >= 51 ? '#22C55E' : progressPercentage >= 26 ? '#EAB308' : '#EF4444',
-                borderRadius: 8, transition: 'width .3s ease',
-              }} />
-            </div>
-          </div>
         </div>
 
         <div className="req-head-actions">
