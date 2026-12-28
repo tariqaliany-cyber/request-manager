@@ -145,13 +145,29 @@ function Tracker({ store, onOpenRequest, request, onRows }) {
   const setOnRow = (row, patch) => (row.group.jobs.length > 1 || !row.invoice) && row.job ? update('job', row.job.id, patch) : update('invoice', row.invoice.id, patch);
 
   // Payment status chosen from the list
-  const applyStatus = async (row, status, total) => {
-    const plan = planStatus(row, rows.filter(r => r.group === row.group), status, total);
-    const ok = await run(async () => { await store.setStatus(plan); setData(await store.load()); },
-      status === 'paid' && row.outstanding > 0 ? `Paid: ${money(row.outstanding)} recorded as received` : 'Saved');
-    if (ok) setDialog(null);
+  // One at a time, and always worked out from what the database holds now: on a slow
+  // connection the list still shows the old status, and choosing again used to add a second payment.
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const applyStatus = async (shown, status, total) => {
+    if (saving.current) return say('Still saving the last change. Please wait.', true);
+    saving.current = true; setBusy(true);
+    let text = 'Saved';
+    const ok = await run(async () => {
+      const now = await store.load(), all = buildRows(now), row = all.find(r => r.key === shown.key);
+      if (!row?.invoice || row.received !== shown.received || row.amount !== shown.amount || row.invoice.id !== shown.invoice.id) {
+        setData(now); setDialog(null);
+        throw new Error('This row had already changed. It now shows the latest figures; nothing was added.');
+      }
+      if (status === 'paid' && row.outstanding > 0) text = `Paid: ${money(row.outstanding)} recorded as received`;
+      await store.setStatus(planStatus(row, all.filter(r => r.group === row.group), status, total));
+      setData(await store.load());
+    }, null);
+    saving.current = false; setBusy(false);
+    if (ok) { say(text); setDialog(null); }
   };
   const pickStatus = (row, status) => {
+    if (saving.current) return say('Still saving the last change. Please wait.', true);
     if (status === row.status) return;
     if (['paid', 'partially_paid'].includes(status) && row.amount === null) return say('Enter the invoice amount first.', true);
     if (status === 'partially_paid') return row.amount === 0 ? say('This row has no amount to pay.', true) : setDialog({ partial: row });
@@ -210,6 +226,7 @@ function Tracker({ store, onOpenRequest, request, onRows }) {
 
   const dialogs = (
     <>
+      {busy && <div className="ft-toast" role="status">Saving…</div>}
       {dialog?.vend && <VendorDialog row={dialog.vend} update={update} remove={remove} onClose={() => setDialog(null)} />}
       {dialog?.partial && <PartialDialog row={dialog.partial} onClose={() => setDialog(null)} onSave={v => applyStatus(dialog.partial, 'partially_paid', v)} />}
       {dialog?.unpay && (

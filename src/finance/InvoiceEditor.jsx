@@ -65,11 +65,16 @@ function Payments({ row, update, insert, remove }) {
   const [reference, setRef] = useState('');
   const [err, setErr] = useState('');
   const [over, setOver] = useState(false);
+  const [adding, setAdding] = useState(false);
   const add = async () => {
+    if (adding) return;
     const n = parseMoney(amount);
     if (!n) return setErr('Enter the amount received.');
     if (known(row.outstanding) && n > row.outstanding && !over) { setOver(true); return setErr(`That is more than the ${money(row.outstanding)} outstanding. Press Add again to record it anyway.`); }
-    if (await insert('payment', { invoice_id: row.invoice.id, amount: n, paid_on: paidOn || null, reference: reference.trim() || null })) { setAmount(''); setRef(''); setErr(''); setOver(false); }
+    setAdding(true);
+    const ok = await insert('payment', { invoice_id: row.invoice.id, amount: n, paid_on: paidOn || null, reference: reference.trim() || null });
+    setAdding(false);
+    if (ok) { setAmount(''); setRef(''); setErr(''); setOver(false); }
   };
   return (
     <section>
@@ -85,7 +90,7 @@ function Payments({ row, update, insert, remove }) {
           <label className="ft-field"><span>Amount received</span><input inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setErr(''); setOver(false); }} /></label>
           <label className="ft-field"><span>Date received</span><input type="date" value={paidOn} onChange={e => setPaidOn(e.target.value)} /></label>
           <label className="ft-field"><span>Reference (optional)</span><input value={reference} onChange={e => setRef(e.target.value)} /></label>
-          <button className="ft-btn ft-primary" onClick={add}>Add payment</button>
+          <button className="ft-btn ft-primary" onClick={add} disabled={adding}>{adding ? 'Saving…' : 'Add payment'}</button>
         </div>
         {row.outstanding > 0 && <button className="ft-link" onClick={() => setAmount(String(row.outstanding))}>Use full balance ({money(row.outstanding)})</button>}
       </>}
