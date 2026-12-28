@@ -252,10 +252,34 @@ export const updateRequest = async (id, updates) => {
   return fromDb(data);
 };
 
+// What can stop a delete (see supabase_migration_v13_delete_request.sql).
+const LINKED_LABELS = {
+  finance:        'Financial Tracker rows / سجلات المتابعة المالية',
+  amounts:        'invoice, cost or payment details / بيانات فاتورة أو تكلفة أو دفع',
+  delivery_notes: 'delivery notes / إشعارات استلام',
+  report:         'a completed job or service report / عمل مكتمل أو تقرير خدمة',
+  photos:         'photos / صور',
+  comments:       'technician comments / تعليقات الفني',
+  trips:          'technician trips / زيارات الفني',
+};
+
+// Returns { ok: true } only once the database has confirmed the delete;
+// otherwise { ok: false, message } with the reason to show.
 export const deleteRequest = async (id) => {
-  const { error } = await supabase.from('requests').delete().eq('id', id);
-  if (error) { console.error('deleteRequest:', error); return false; }
-  return true;
+  const { data, error } = await supabase.rpc('delete_request', { p_id: id });
+  if (data?.deleted === true) return { ok: true };
+  console.error('deleteRequest:', error || data);
+  if (data?.reason === 'linked') {
+    const items = (data.linked || []).map(k => LINKED_LABELS[k] || k);
+    return { ok: false, message: 'Not deleted. This request has linked records that must be kept: / لم يُحذف الطلب لارتباطه بسجلات يجب الاحتفاظ بها:', items };
+  }
+  if (data?.reason === 'not_found') {
+    return { ok: false, message: 'This request no longer exists. Go back to refresh the list. / الطلب غير موجود، ارجع لتحديث القائمة.' };
+  }
+  if (error?.code === '42501' || error?.code?.startsWith?.('PGRST3')) {
+    return { ok: false, message: 'Not deleted. Only the admin can delete requests; sign out, sign in again and retry. / لم يُحذف الطلب. الحذف للمدير فقط، سجّل الخروج ثم ادخل وحاول مرة أخرى.' };
+  }
+  return { ok: false, message: `Could not confirm the delete. Check your connection and try again. / تعذّر تأكيد الحذف، تحقق من الاتصال وحاول مرة أخرى.${error?.message ? ` (${error.message})` : ''}` };
 };
 
 // ── Delivery Notes CRUD ────────────────────────────────

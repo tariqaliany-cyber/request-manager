@@ -20,6 +20,9 @@ function formatSAR(amount) {
   return 'SAR ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// Bring a new error into view: on phones the bottom tabs would cover it.
+const scrollToError = (el) => el?.scrollIntoView({ block: 'center' });
+
 const TABS = [
   { key: 'overview', label: 'Overview / نظرة عامة' },
   { key: 'report',   label: 'Report / التقرير' },
@@ -29,7 +32,7 @@ const TABS = [
   { key: 'activity', label: 'Activity / النشاط' },
 ];
 
-export default function TariqRequestDetail({ req, user, onClose }) {
+export default function TariqRequestDetail({ req, user, onClose, onDeleted }) {
   const [activeTab, setActiveTab]     = useState('overview');
   const [dnOpen, setDnOpen]           = useState(null); // null | 'new' | delivery note object
   const [fresh, setFresh]             = useState(req);
@@ -49,6 +52,8 @@ export default function TariqRequestDetail({ req, user, onClose }) {
   const [desc, setDesc]               = useState(req.problemDescription || '');
   const [ticket, setTicket]           = useState(req.ticketNumber || '');
   const [confirmDel, setConfirmDel]   = useState(false);
+  const [deleting, setDeleting]       = useState(false);
+  const [deleteError, setDeleteError] = useState(null); // null | { message, items? }
   const [exporting, setExporting]     = useState(false);
   const [reportOpen, setReportOpen]   = useState(false);
   const [invoiceAmount, setInvoiceAmt]    = useState(req.invoiceAmount ?? '');
@@ -141,9 +146,13 @@ export default function TariqRequestDetail({ req, user, onClose }) {
   };
 
   const handleDelete = async () => {
-    setSaving(true);
-    await deleteRequest(fresh.id);
-    onClose();
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await deleteRequest(fresh.id);
+    if (result.ok) { onDeleted(fresh); return; }
+    setDeleting(false);
+    setConfirmDel(false);
+    setDeleteError(result);
   };
 
   const markComplete = async () => {
@@ -441,12 +450,18 @@ export default function TariqRequestDetail({ req, user, onClose }) {
               }
               <ConfirmationDialog
                 pending={confirmDel}
-                onRequestConfirm={() => setConfirmDel(true)}
+                onRequestConfirm={() => { setDeleteError(null); setConfirmDel(true); }}
                 onConfirm={handleDelete}
                 onCancel={() => setConfirmDel(false)}
                 triggerLabel="🗑️ Delete Request / حذف الطلب"
-                busy={saving}
+                busy={saving || deleting}
               />
+              {deleteError && (
+                <div role="alert" ref={scrollToError} style={{ marginTop: 8, padding: '10px 14px', background: '#FEF2F2', border: '1.5px solid #FECACA', borderRadius: 10, fontSize: 13, color: '#DC2626', lineHeight: 1.5 }}>
+                  ❌ {deleteError.message}
+                  {deleteError.items && <ul style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>{deleteError.items.map(t => <li key={t}>{t}</li>)}</ul>}
+                </div>
+              )}
             </div>
           </div>
         </div>

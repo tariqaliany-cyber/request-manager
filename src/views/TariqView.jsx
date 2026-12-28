@@ -47,6 +47,14 @@ export default function TariqView({ user, onLogout }) {
   const [newReqMode, setNewReqMode]     = useState(false);
   const refresh = () => setTick(n => n + 1);
 
+  // Shown after the database confirms a delete.
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   // Financial Tracker: hidden until the database confirms this is the owner's account.
   const [financeOk, setFinanceOk] = useState(false);
   useEffect(() => {
@@ -115,6 +123,11 @@ export default function TariqView({ user, onLogout }) {
 
         {/* Page content */}
         <div className={`page ${filter === 'finance' && !showBack ? 'ft-page' : ''}`}>
+          {notice && (
+            <div role="status" style={{ marginBottom: 14, padding: '12px 16px', background: '#F0FDF4', border: '1.5px solid #BBF7D0', borderRadius: 10, fontSize: 14, fontWeight: 700, color: '#15803D' }}>
+              ✅ {notice}
+            </div>
+          )}
           {newReqMode ? (
             <TariqNewRequestForm onClose={closeNewRequest} />
           ) : selected ? (
@@ -122,6 +135,12 @@ export default function TariqView({ user, onLogout }) {
               req={selected}
               user={user}
               onClose={() => { setSelected(null); refresh(); }}
+              onDeleted={(r) => {
+                setNotice(`Request deleted / تم حذف الطلب: ${branchLabel(r.branchNumber)} · ${r.id}`);
+                setSelected(null);
+                refresh();
+                window.scrollTo(0, 0);
+              }}
             />
           ) : filter === 'tracking' ? (
             <LiveTrackingPage onOpenRequest={async (id) => { const r = await getRequestById(id); if (r) setSelected(r); }} />
