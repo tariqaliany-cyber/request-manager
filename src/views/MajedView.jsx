@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { getRequestListItems, getRequestById, updateRequest, addMajedComment, logActivity, compressImage, STATUS, photoSrc, canSeeRepairCost } from '../storage';
+import { getRequestListItems, getRequestById, updateRequest, addMajedComment, logActivity, compressImage, STATUS, photoSrc } from '../storage';
 import { BRANCHES, branchLabel } from '../branchData';
 import { AREA_AR, ADDRESS_AR } from '../branchDataAr';
 import PhotoLightbox from '../components/PhotoLightbox';
@@ -230,8 +230,6 @@ function MajedDetail({ req, user, myTrip, onAccept, tripBusy }) {
   const [fresh, setFresh]       = useState(req);
   const [comment, setComment]         = useState('');
   const [workDone, setWorkDone]       = useState(req.workDone || '');
-  const [repairCost, setRepairCost]   = useState('');
-  const [costSaved, setCostSaved]     = useState(false);
   const [saving, setSaving]           = useState(false);
   const [stagedProgress, setStagedProgress]     = useState([]);
   const [stagedCompletion, setStagedCompletion] = useState([]);
@@ -245,7 +243,6 @@ function MajedDetail({ req, user, myTrip, onAccept, tripBusy }) {
     if (updated) {
       setFresh(updated);
       setWorkDone(updated.workDone || '');
-      setRepairCost(updated.repairCost ?? '');
     }
   };
 
@@ -282,16 +279,6 @@ function MajedDetail({ req, user, myTrip, onAccept, tripBusy }) {
     await logActivity({ ...logBase(), action: 'work_done', detail: workDone.trim() });
     await reload();
     setSaving(false);
-  };
-
-  // Activity log is visible to Essa, so the amount itself is never logged.
-  const saveRepairCost = async () => {
-    setSaving(true);
-    const value = repairCost === '' ? null : Number(repairCost);
-    const ok = await updateRequest(fresh.id, { repairCost: value });
-    await reload();
-    setSaving(false);
-    if (ok) { setCostSaved(true); setTimeout(() => setCostSaved(false), 3000); }
   };
 
   const stagePhotos = async (files, type) => {
@@ -382,27 +369,6 @@ function MajedDetail({ req, user, myTrip, onAccept, tripBusy }) {
     <div>
       {lightbox && <PhotoLightbox photos={lightbox.photos} startIndex={lightbox.index} onClose={() => setLightbox(null)} />}
 
-      {/* First thing Majed sees when he opens a job */}
-      {canSeeRepairCost(user) && (
-        <div className="card" style={{ border: '2px solid #1E3A5F' }}>
-          <label htmlFor="repair-cost" style={{ display: 'block', fontSize: 17, fontWeight: 700, marginBottom: 10 }}>💰 أدخل قيمة الإصلاح</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <input id="repair-cost" className="input" type="number" inputMode="decimal" min="0" step="any"
-              placeholder="0" value={repairCost} onChange={e => setRepairCost(e.target.value)}
-              disabled={isCompleted} style={{ flex: 1, fontSize: 20, fontWeight: 700, direction: 'ltr', textAlign: 'right' }} />
-            <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--gray-600)' }}>ريال</span>
-          </div>
-          {!isCompleted && (
-            <button className="btn btn-primary-majed" onClick={saveRepairCost}
-              disabled={saving || String(repairCost) === String(fresh.repairCost ?? '')}
-              style={{ width: '100%', marginTop: 10 }}>
-              💾 حفظ القيمة
-            </button>
-          )}
-          {costSaved && <div style={{ color: '#16A34A', fontWeight: 700, fontSize: 14, marginTop: 8, textAlign: 'center' }}>✅ تم الحفظ</div>}
-          <div style={{ fontSize: 11, color: 'var(--gray-400)', marginTop: 8 }}>🔒 يظهر لك ولطارق فقط</div>
-        </div>
-      )}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div className="card-branch">{branchLabel(fresh.branchNumber, 'ar')}</div>

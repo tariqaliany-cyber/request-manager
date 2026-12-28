@@ -265,16 +265,6 @@ export default function TariqRequestDetail({ req, user, showFinance, onClose, on
             }}>
               {invoiced != null ? `💰 ${formatSAR(invoiced)}` : '💰 Invoice: Not added'}
             </span>}
-            {/* Entered by Majed; private to Majed and Tariq */}
-            <span title="Entered by Majed — visible to Majed and Tariq only" style={{
-              fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
-              color: fresh.repairCost != null ? '#1E3A5F' : '#94A3B8',
-              background: fresh.repairCost != null ? '#E8EEF6' : '#F8FAFC',
-              border: '1px solid ' + (fresh.repairCost != null ? '#e8d5c4' : '#E2E8F0'),
-              padding: '3px 10px', borderRadius: 20,
-            }}>
-              {fresh.repairCost != null ? `🔧 Repair / قيمة الإصلاح: ${formatSAR(fresh.repairCost)}` : '🔧 Repair cost: Not added'}
-            </span>
           </div>
 
           <div>

@@ -25,9 +25,6 @@ const TARIQ_AUTH_EMAIL = 'tariq@request-manager.example';
 // Every 'majed'-role user is a workshop technician: they all share the Arabic
 // job view and see every job assigned to the workshop (assigned_to = 'majed').
 
-// Repair cost is private between Majed and Tariq — not Essa, not Abdullah.
-export const canSeeRepairCost = (user) => user?.username === 'majed' || user?.role === 'tariq';
-
 export const STATUS = {
   received:    { en: 'Request Received', ar: 'تم استلام الطلب', color: '#3B82F6', bg: '#EFF6FF' },
   scheduled:   { en: 'Scheduled',        ar: 'مجدول',           color: '#D97706', bg: '#FFFBEB' },
@@ -126,7 +123,6 @@ const FIELD_MAP = {
   paymentDate:                  'payment_date',
   internalAccountingNote:       'internal_accounting_note',
   dueDate:                      'due_date',
-  repairCost:                   'repair_cost',
   ticketNumber:                 'ticket_number',
   outlookMessageId:             'outlook_message_id',
   outlookMessageSubject:        'outlook_message_subject',
@@ -168,7 +164,6 @@ const fromDb = (row) => ({
   paymentDate:                  row.payment_date         || null,
   internalAccountingNote:       row.internal_accounting_note || '',
   dueDate:                      row.due_date             || null,
-  repairCost:                   row.repair_cost          ?? null,
   ticketNumber:                 row.ticket_number        ?? '',   // text: keeps leading zeros
   // Outlook (supabase_migration_v4_outlook.sql): Herfy's original email + our draft
   outlookMessageId:             row.outlook_message_id      || '',
