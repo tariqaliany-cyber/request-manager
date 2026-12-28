@@ -5,13 +5,13 @@ import { STATUS } from '../storage';
 import { fromRequest, money, sar, known, parseMoney, addDays, VAT } from './calc';
 
 // Everything about one invoice (or one job not invoiced yet). Each field saves on leaving it.
-export default function InvoiceEditor({ row: openRow, pickStatus, onOpenRequest, setAmount, setOnRow, requests, onClose, update, insert, remove, setInvoiceNo }) {
+export default function InvoiceEditor({ row: openRow, pickStatus, onOpenRequest, setAmount, setOnRow, requests, onClose, update, insert, remove, setInvoiceNo, inline, top }) {
   const row = openRow.group;                 // the whole invoice, whichever of its rows was opened
   const inv = row.invoice, shared = row.jobs.length > 1;
   const saveInv = (patch) => update('invoice', inv.id, patch);
   return (
-    <Modal side title={inv ? `Invoice ${inv.invoice_no}` : `${row.branches.map(b => branchLabel(b)).join(', ')}: not invoiced`} onClose={onClose}>
-      <div className="ft-ed-top"><StatusSelect r={openRow} onPick={pickStatus} />{inv && <span>Outstanding <b>{sar(row.outstanding)}</b></span>}</div>
+    <Frame inline={inline} title={inv ? `Invoice ${inv.invoice_no}` : `${row.branches.map(b => branchLabel(b)).join(', ')}: not invoiced`} onClose={onClose}>
+      <div className="ft-ed-top"><StatusSelect r={openRow} onPick={pickStatus} />{top}{inv && <span>Outstanding <b>{sar(row.outstanding)}</b></span>}</div>
 
       <section>
         <h3>Invoice</h3>
@@ -49,8 +49,14 @@ export default function InvoiceEditor({ row: openRow, pickStatus, onOpenRequest,
       )}
       {inv && !known(row.profit) && <p className="ft-hint">Gross profit needs both the invoice amount and every vendor cost.</p>}
       {inv && !row.payments.length && <Danger label="Remove invoice" text="The job stays and goes back to Not Invoiced." onYes={async () => { if (await remove('invoice', inv.id)) onClose(); }} />}
-    </Modal>
+    </Frame>
   );
+}
+
+// A side panel in the tracker, or part of the page inside a maintenance request.
+function Frame({ inline, title, onClose, children }) {
+  if (!inline) return <Modal side title={title} onClose={onClose}>{children}</Modal>;
+  return <div className="ft-modal ft-inline" role="group" aria-label={title}><div className="ft-modal-b">{children}</div></div>;
 }
 
 function Payments({ row, update, insert, remove }) {

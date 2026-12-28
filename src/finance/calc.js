@@ -192,6 +192,19 @@ export function buildRows({ invoices, jobs: stored, payments, requests = [], ven
   ].sort((a, b) => (a.seq === b.seq ? 0 : a.seq - b.seq));
 }
 
+// What the request list and page show for a request: the sum of its invoiced rows.
+export function requestMoney(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    const id = r.job?.request_id;
+    if (!id || !r.invoice || r.amount === null) continue;
+    const m = by.get(id) || { amount: 0, received: 0 };
+    by.set(id, { amount: r2(m.amount + r.amount), received: r2(m.received + r.received) });
+  }
+  for (const m of by.values()) m.paymentStatus = m.received >= m.amount ? 'paid' : m.received > 0 ? 'partial' : 'unpaid';
+  return by;
+}
+
 export function totals(rows) {
   const inv = rows.filter(r => r.invoice);
   const groups = [...new Set(inv.map(r => r.group))];

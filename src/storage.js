@@ -191,7 +191,7 @@ export const getRequests = async () => {
 // problem_photos/progress_photos/completion_photos (base64 images), which
 // made a plain select('*') over the whole table tens of megabytes and slow
 // to load. Use getRequestById for a single request's full detail.
-const LIST_COLUMNS = 'id,created_at,status,branch_number,assigned_to,invoice_amount,progress_percentage,problem_description,created_by,priority,payment_status,due_date';
+const LIST_COLUMNS = 'id,created_at,status,branch_number,assigned_to,progress_percentage,problem_description,created_by,priority,due_date';
 
 export const getRequestListItems = async ({ createdBy, assignedTo, status } = {}) => {
   let query = supabase.from('requests').select(LIST_COLUMNS).order('created_at', { ascending: false });

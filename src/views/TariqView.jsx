@@ -6,7 +6,7 @@ import AppHeader from '../components/AppHeader';
 import MobileTabs from '../components/MobileTabs';
 import StatusBadge from '../components/StatusBadge';
 import TariqRequestDetail from './TariqRequestDetail';
-import { isFinanceOwner } from '../finance/store';
+import { isFinanceOwner, loadRequestMoney } from '../finance/store';
 import { OnTheWayCard, LiveTrackingPage, useActiveTrips } from '../components/LiveTracking';
 
 // Loaded only when Tariq opens it; contains no data (prices come from the locked database).
@@ -134,6 +134,7 @@ export default function TariqView({ user, onLogout }) {
             <TariqRequestDetail
               req={selected}
               user={user}
+              showFinance={financeOk && canAccessFinance(user)}
               onClose={() => { setSelected(null); refresh(); }}
               onDeleted={(r) => {
                 setNotice(`Request deleted / تم حذف الطلب: ${branchLabel(r.branchNumber)} · ${r.id}`);
@@ -315,8 +316,11 @@ function TariqDashboard({ onSelect, tick, filter, onFilter, onUnreadCount }) {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([getRequestListItems(), getRecentNotifications()]).then(([reqs, nfs]) => {
-      setAll(reqs);
+    Promise.all([getRequestListItems(), getRecentNotifications(),
+      loadRequestMoney().catch(e => { console.error('loadRequestMoney:', e); return new Map(); }),
+    ]).then(([reqs, nfs, money]) => {
+      // Invoice figures come from the owner-only Financial Tracker, not from the request itself.
+      setAll(reqs.map(r => { const m = money.get(r.id); return { ...r, invoiceAmount: m?.amount ?? null, paymentStatus: m?.paymentStatus || 'unpaid' }; }));
       setNotifs(nfs);
       setLoading(false);
     });

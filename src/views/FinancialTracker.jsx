@@ -51,13 +51,15 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const dayMonth = (d) => d ? `${Number(d.slice(8, 10))}-${MON[Number(d.slice(5, 7)) - 1]}` : null;
 const dayMonthYear = (d, pad) => d ? `${pad ? d.slice(8, 10) : Number(d.slice(8, 10))}-${MON[Number(d.slice(5, 7)) - 1]}-${d.slice(2, 4)}` : null;
 
-export default function FinancialTracker({ user, onOpenRequest, store = supabaseStore }) {
+export default function FinancialTracker({ user, onOpenRequest, store = supabaseStore, request, onRows }) {
   // Defence in depth: the parent already gates this, and the database refuses anyone else.
   if (!canAccessFinance(user)) return null;
-  return <Tracker store={store} onOpenRequest={onOpenRequest} />;
+  return <Tracker store={store} onOpenRequest={onOpenRequest} request={request} onRows={onRows} />;
 }
 
-function Tracker({ store, onOpenRequest }) {
+// With `request`, shows only that maintenance request's rows, for the Financial tab inside it.
+// Same records, same saving; nothing is copied.
+function Tracker({ store, onOpenRequest, request, onRows }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
@@ -80,6 +82,7 @@ function Tracker({ store, onOpenRequest }) {
   const rows = useMemo(() => data ? buildRows(data) : [], [data]);
   const pendingIds = useMemo(() => new Set(rows.filter(isPending).map(r => r.key)), [rows]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (data && onRows) onRows(rows); }, [data, rows, onRows]);
   useEffect(() => { if (data && selected === null) setSelected(pendingIds); }, [data, selected, pendingIds]);
   const sel = selected || pendingIds;
 
@@ -205,6 +208,58 @@ function Tracker({ store, onOpenRequest }) {
   }, 'Statement PDF ready');
   const allPending = pendingIds.size > 0 && sel.size >= pendingIds.size && [...pendingIds].every(i => sel.has(i));
 
+  const dialogs = (
+    <>
+      {dialog?.vend && <VendorDialog row={dialog.vend} update={update} remove={remove} onClose={() => setDialog(null)} />}
+      {dialog?.partial && <PartialDialog row={dialog.partial} onClose={() => setDialog(null)} onSave={v => applyStatus(dialog.partial, 'partially_paid', v)} />}
+      {dialog?.unpay && (
+        <Modal title={`Change to ${statusName(dialog.status)}?`} onClose={() => setDialog(null)} small>
+          <p>{branchLabel(dialog.unpay.branch)}, invoice {dialog.unpay.invoice.invoice_no} has {sar(dialog.unpay.received)} recorded as received. This change removes that payment from the row, and the amount goes back to outstanding.</p>
+          <div className="ft-foot"><button className="ft-btn" onClick={() => setDialog(null)}>Cancel</button><button className="ft-btn ft-red" onClick={() => applyStatus(dialog.unpay, dialog.status)}>Remove payment and change</button></div>
+        </Modal>
+      )}
+      {dialog?.job && (
+        <Modal title={`Invoice ${dialog.link.invoice_no} already exists`} onClose={() => setDialog(null)} small>
+          <p>Link this job ({branchLabel(dialog.job.branch_number)}) to it? Each job keeps its own row and amount, and the invoice total is their sum.</p>
+          <div className="ft-foot"><button className="ft-btn" onClick={() => setDialog(null)}>Cancel</button><button className="ft-btn ft-primary" onClick={() => linkJob(dialog.job, dialog.link)}>Link job</button></div>
+        </Modal>
+      )}
+      {toast && <div className={`ft-toast ${toast.bad ? 'bad' : ''}`} role="status">{toast.text}</div>}
+    </>
+  );
+
+  if (request) {
+    const mine = rows.filter(r => r.job?.request_id === request.id);
+    const row = mine.find(r => r.key === open) || mine[0];
+    const spare = data.jobs.filter(j => !j.request_id && j.branch_number === String(request.branchNumber));
+    const add = () => insert('job', {
+      seq: Math.max(0, ...data.jobs.map(j => j.seq || 0)) + 1, request_id: request.id, branch_number: String(request.branchNumber),
+      request_date: new Date(new Date(request.createdAt).getTime() + 3 * 36e5).toISOString().slice(0, 10),
+    });
+    return (
+      <div className="ft-root ft-inreq">
+        {!row ? (
+          <div className="ft-empty">
+            <b>Not in the Financial Tracker yet / غير مضاف في المتابعة المالية</b>
+            <button className="ft-btn ft-primary" onClick={e => { e.currentTarget.disabled = true; const b = e.currentTarget; add().then(ok => { if (!ok) b.disabled = false; }); }}>Add this request / إضافة الطلب</button>
+            {spare.length > 0 && <p>Or link a row already in the tracker for this branch: / أو اربطه بصف موجود لنفس الفرع:</p>}
+            {spare.map(j => { const x = rows.find(r => r.job?.id === j.id); return (
+              <button key={j.id} className="ft-btn" onClick={() => update('job', j.id, { request_id: request.id })}>#{j.seq} · Visit {j.visit_no}{x?.invoice ? ` · Invoice ${x.invoice.invoice_no}` : ''}{known(x?.amount) ? ` · ${sar(x.amount)}` : ''}</button>); })}
+          </div>
+        ) : (
+          <>
+            {mine.length > 1 && <div className="ft-tabs" role="tablist" aria-label="Rows of this request">
+              {mine.map(r => <button key={r.key} role="tab" aria-selected={r === row} onClick={() => setOpen(r.key)}>Visit {r.visit}{r.invoice ? ` · ${r.invoice.invoice_no}` : ''}</button>)}
+            </div>}
+            <InvoiceEditor key={row.key} inline top={<VendorDot r={row} onTap={vendorTap} text />} pickStatus={pickStatus} row={row} setAmount={setAmount} setOnRow={setOnRow} requests={data.requests}
+              onClose={() => {}} update={update} insert={insert} remove={remove} setInvoiceNo={setInvoiceNo} />
+          </>
+        )}
+        {dialogs}
+      </div>
+    );
+  }
+
   return (
     <div className="ft-root">
       <div className="ft-cards">
@@ -295,21 +350,7 @@ function Tracker({ store, onOpenRequest }) {
         for (const x of list) { if (!await insert('job', x)) break; n++; }
         if (n === list.length) { setDialog(null); say(`Added ${n}`); }
       }} />}
-      {dialog?.vend && <VendorDialog row={dialog.vend} update={update} remove={remove} onClose={() => setDialog(null)} />}
-      {dialog?.partial && <PartialDialog row={dialog.partial} onClose={() => setDialog(null)} onSave={v => applyStatus(dialog.partial, 'partially_paid', v)} />}
-      {dialog?.unpay && (
-        <Modal title={`Change to ${statusName(dialog.status)}?`} onClose={() => setDialog(null)} small>
-          <p>{branchLabel(dialog.unpay.branch)}, invoice {dialog.unpay.invoice.invoice_no} has {sar(dialog.unpay.received)} recorded as received. This change removes that payment from the row, and the amount goes back to outstanding.</p>
-          <div className="ft-foot"><button className="ft-btn" onClick={() => setDialog(null)}>Cancel</button><button className="ft-btn ft-red" onClick={() => applyStatus(dialog.unpay, dialog.status)}>Remove payment and change</button></div>
-        </Modal>
-      )}
-      {dialog?.job && (
-        <Modal title={`Invoice ${dialog.link.invoice_no} already exists`} onClose={() => setDialog(null)} small>
-          <p>Link this job ({branchLabel(dialog.job.branch_number)}) to it? Each job keeps its own row and amount, and the invoice total is their sum.</p>
-          <div className="ft-foot"><button className="ft-btn" onClick={() => setDialog(null)}>Cancel</button><button className="ft-btn ft-primary" onClick={() => linkJob(dialog.job, dialog.link)}>Link job</button></div>
-        </Modal>
-      )}
-      {toast && <div className={`ft-toast ${toast.bad ? 'bad' : ''}`} role="status">{toast.text}</div>}
+      {dialogs}
     </div>
   );
 }

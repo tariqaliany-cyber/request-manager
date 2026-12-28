@@ -208,3 +208,14 @@ td.num .ft-in { text-align: right; }
 @media (max-width: 1023px) { .ft-selbar { bottom: var(--tabs-h, 0px); padding-top: 8px; padding-bottom: 8px; } .ft-root { padding-bottom: 72px; } .ft-toast { bottom: calc(var(--tabs-h, 0px) + 74px); } }
 
 .ft-stsel.ft-sign { width: 112px; } .ft-stsel.ft-sign.blank { background-color: transparent; border-color: var(--line); }
+
+/* Inside a maintenance request (Financial tab) */
+.ft-root.ft-inreq { padding: 0; min-height: 0; background: none; }
+.ft-inreq .ft-inline { width: 100%; max-height: none; border: 1px solid var(--line); overflow: visible; }
+.ft-inreq .ft-inline .ft-modal-b { overflow: visible; }
+.ft-inreq .ft-inline .ft-ed-top { flex-wrap: wrap; gap: 10px; }
+.ft-inreq > .ft-tabs { flex-wrap: wrap; margin-bottom: 10px; }
+.ft-inreq > .ft-empty { background: var(--ivory); border: 1px solid var(--line); border-radius: 14px; }
+@media (min-width: 1100px) { .ft-inreq .ft-grid { grid-template-columns: repeat(4, 1fr); } .ft-inreq .ft-grid.ft-payadd { grid-template-columns: repeat(3, 1fr) auto; } }
+.ft-inreq .ft-vdot { white-space: nowrap; width: auto; }
+.ft-inreq .ft-empty .ft-btn { color: var(--ink); }

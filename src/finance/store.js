@@ -1,4 +1,5 @@
 import { supabase } from '../storage';
+import { buildRows, requestMoney } from './calc';
 
 // Financial data access — owner only. The browser bundle holds no figures:
 // every row comes from the fin_* tables, whose RLS answers only to Tariq's
@@ -31,11 +32,18 @@ async function all(table, columns, order, filter = q => q) {
   }
 }
 
+// request id → { amount, received, paymentStatus }, from the tracker.
+export const loadRequestMoney = async () => {
+  const [invoices, jobs, payments] = await Promise.all([
+    all('fin_invoices', '*', 'created_at'), all('fin_jobs', '*', 'created_at'), all('fin_payments', '*', 'created_at')]);
+  return requestMoney(buildRows({ invoices, jobs, payments }));
+};
+
 export const supabaseStore = {
   async load() {
     const { data } = await supabase.auth.getSession();
     if (!data?.session) throw new Error('Your secure session has expired. Log out and sign in again.');
-    const [invoices, jobs, payments, requests, log, vendor_items] = await Promise.all([
+    const [invoices, jobs, payments, requests, log, vendor_items, legacy] = await Promise.all([
       all('fin_invoices', '*', 'created_at'),
       all('fin_jobs', '*', 'created_at'),
       all('fin_payments', '*', 'created_at'),
@@ -43,10 +51,13 @@ export const supabaseStore = {
       all('requests', 'id,created_at,status,branch_number,ticket_number,problem_description,invoice_amount', 'created_at'),
       all('activity_log', 'id,request_id,detail,created_at', 'created_at', q => q.eq('action', 'status_changed').like('detail', '%→ Completed')),
       all('fin_vendor_items', '*', 'created_at'),
+      // Amounts once typed on the request itself, only a matching hint for the Excel import. They move to
+      // this owner-only table with migration v14; until it exists, the request's own column is used.
+      supabase.from('fin_request_legacy').select('request_id,invoice_amount').then(({ data, error }) => new Map((error ? [] : data).map(l => [l.request_id, l.invoice_amount]))),
     ]);
     // Closing date = the last time the request was set to Completed (Riyadh day). Older requests may have none.
     const closed = new Map(log.map(a => [a.request_id, new Date(new Date(a.created_at).getTime() + 3 * 36e5).toISOString().slice(0, 10)]));
-    return { invoices, jobs, payments, vendor_items, requests: requests.map(q => ({ ...q, closed_on: q.status === 'completed' ? closed.get(q.id) || null : null })) };
+    return { invoices, jobs, payments, vendor_items, requests: requests.map(q => ({ ...q, invoice_amount: legacy.get(q.id) ?? q.invoice_amount, closed_on: q.status === 'completed' ? closed.get(q.id) || null : null })) };
   },
   async insert(kind, row) {
     const { data, error } = await supabase.from(TABLES[kind]).insert(row).select().single();

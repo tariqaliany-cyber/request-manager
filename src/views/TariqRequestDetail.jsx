@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import {
   getRequestById, updateRequest, deleteRequest, compressImage, canManageDeliveryNotes,
-  getDeliveryNotesByRequest, STATUS, PRIORITY, PAYMENT_STATUS, formatDate, logActivity,
+  getDeliveryNotesByRequest, STATUS, PRIORITY, formatDate, logActivity,
 } from '../storage';
 import { buildMaintenanceReportData, exportMaintenanceReportPdf, MAINTENANCE_REPORT_URL } from '../generateMaintenanceReport';
 import { getBranchInfo, branchLabel, locationLinkFor } from '../branchData';
@@ -13,6 +13,10 @@ import PDFPreview from '../components/PDFPreview';
 import ActivityTimeline from '../components/ActivityTimeline';
 import GenerateDocumentMenu from '../components/GenerateDocumentMenu';
 import OutlookClosePanel from '../components/OutlookClosePanel';
+import { loadRequestMoney } from '../finance/store';
+import { requestMoney } from '../finance/calc';
+
+const FinancialTracker = lazy(() => import('./FinancialTracker'));
 
 function formatSAR(amount) {
   const n = Number(amount);
@@ -32,7 +36,7 @@ const TABS = [
   { key: 'activity', label: 'Activity / النشاط' },
 ];
 
-export default function TariqRequestDetail({ req, user, onClose, onDeleted }) {
+export default function TariqRequestDetail({ req, user, showFinance, onClose, onDeleted }) {
   const [activeTab, setActiveTab]     = useState('overview');
   const [dnOpen, setDnOpen]           = useState(null); // null | 'new' | delivery note object
   const [fresh, setFresh]             = useState(req);
@@ -56,12 +60,18 @@ export default function TariqRequestDetail({ req, user, onClose, onDeleted }) {
   const [deleteError, setDeleteError] = useState(null); // null | { message, items? }
   const [exporting, setExporting]     = useState(false);
   const [reportOpen, setReportOpen]   = useState(false);
-  const [invoiceAmount, setInvoiceAmt]    = useState(req.invoiceAmount ?? '');
   const [progressPercentage, setProgress] = useState(req.progressPercentage ?? 0);
-  const [paymentStatus, setPaymentStatus] = useState(req.paymentStatus || 'unpaid');
-  const [paymentDate, setPaymentDate]     = useState(req.paymentDate || '');
-  const [accountingNote, setAccountingNote] = useState(req.internalAccountingNote || '');
   const [dueDate, setDueDate]             = useState(req.dueDate || '');
+
+  // Invoice total from the Financial Tracker (owner only); kept live while its tab is open.
+  const [invoiced, setInvoiced] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    setInvoiced(null);
+    if (showFinance) loadRequestMoney().then(m => alive && setInvoiced(m.get(req.id)?.amount ?? null)).catch(e => console.error('loadRequestMoney:', e));
+    return () => { alive = false; };
+  }, [req.id, showFinance]);
+  const onFinanceRows = useCallback(rows => setInvoiced(requestMoney(rows).get(req.id)?.amount ?? null), [req.id]);
 
   useEffect(() => {
     getRequestById(req.id).then(found => {
@@ -73,11 +83,7 @@ export default function TariqRequestDetail({ req, user, onClose, onDeleted }) {
         setSummary(found.finalSummary || '');
         setShowWork(found.showWorkDoneToEssa || false);
         setShowComp(found.showCompletionPhotosToEssa || false);
-        setInvoiceAmt(found.invoiceAmount ?? '');
         setProgress(found.progressPercentage ?? 0);
-        setPaymentStatus(found.paymentStatus || 'unpaid');
-        setPaymentDate(found.paymentDate || '');
-        setAccountingNote(found.internalAccountingNote || '');
         setDueDate(found.dueDate || '');
         setTicket(found.ticketNumber || '');
       }
@@ -119,11 +125,7 @@ export default function TariqRequestDetail({ req, user, onClose, onDeleted }) {
       finalSummary,
       showWorkDoneToEssa:         showWorkDone,
       showCompletionPhotosToEssa: showCompletion,
-      invoiceAmount:              invoiceAmount !== '' ? parseFloat(invoiceAmount) : null,
       progressPercentage:         pct,
-      paymentStatus,
-      paymentDate:                paymentDate || null,
-      internalAccountingNote:     accountingNote,
       dueDate:                    dueDate || null,
     });
     setSaving(false);
@@ -254,15 +256,15 @@ export default function TariqRequestDetail({ req, user, onClose, onDeleted }) {
           <div className="req-head-badges">
             <StatusBadge status={STATUS[status]} />
             <StatusBadge status={PRIORITY[priority]} />
-            <span style={{
+            {showFinance && <span style={{
               fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
-              color: fresh.invoiceAmount != null ? '#166534' : '#94A3B8',
-              background: fresh.invoiceAmount != null ? '#F0FDF4' : '#F8FAFC',
-              border: '1px solid ' + (fresh.invoiceAmount != null ? '#BBF7D0' : '#E2E8F0'),
+              color: invoiced != null ? '#166534' : '#94A3B8',
+              background: invoiced != null ? '#F0FDF4' : '#F8FAFC',
+              border: '1px solid ' + (invoiced != null ? '#BBF7D0' : '#E2E8F0'),
               padding: '3px 10px', borderRadius: 20,
             }}>
-              {fresh.invoiceAmount != null ? `💰 ${formatSAR(fresh.invoiceAmount)}` : '💰 Invoice: Not added'}
-            </span>
+              {invoiced != null ? `💰 ${formatSAR(invoiced)}` : '💰 Invoice: Not added'}
+            </span>}
             {/* Entered by Majed; private to Majed and Tariq */}
             <span title="Entered by Majed — visible to Majed and Tariq only" style={{
               fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
@@ -296,7 +298,7 @@ export default function TariqRequestDetail({ req, user, onClose, onDeleted }) {
 
       {/* Tabs */}
       <div className="tabs tabs-wide">
-        {TABS.map(t => (
+        {TABS.filter(t => t.key !== 'financial' || showFinance).map(t => (
           <button key={t.key} className={`tab-btn ${activeTab === t.key ? 'active' : ''}`} onClick={() => setActiveTab(t.key)}>
             {t.label}
             {t.key === 'photos' && photoCount > 0 && <span style={{ opacity: .6, marginLeft: 4 }}>({photoCount})</span>}
@@ -543,37 +545,10 @@ export default function TariqRequestDetail({ req, user, onClose, onDeleted }) {
       )}
 
       {/* ══ Financial ══ */}
-      {activeTab === 'financial' && (
-        <div className="card">
-          <div className="form-group">
-            <label className="label">💰 Invoice Amount / قيمة الفاتورة</label>
-            <div style={{ display: 'flex', alignItems: 'stretch' }}>
-              <span style={{ padding: '0 12px', fontSize: 13, fontWeight: 700, color: '#64748B', background: '#F8FAFC', border: '1.5px solid #E2E8F0', borderRight: 'none', borderRadius: '10px 0 0 10px', display: 'flex', alignItems: 'center' }}>SAR</span>
-              <input
-                className="input" type="number" step="0.01" min="0" placeholder="0.00"
-                value={invoiceAmount} onChange={e => setInvoiceAmt(e.target.value)}
-                style={{ borderRadius: '0 10px 10px 0', borderLeft: 'none', flex: 1 }}
-              />
-            </div>
-          </div>
-          <div className="form-group">
-            <label className="label">Payment Status / حالة الدفع</label>
-            <select className="select" value={paymentStatus} onChange={e => setPaymentStatus(e.target.value)}>
-              {Object.entries(PAYMENT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.en} / {v.ar}</option>)}
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="label">Payment Date / تاريخ الدفع</label>
-            <input className="input" type="date" value={paymentDate ? paymentDate.substring(0, 10) : ''} onChange={e => setPaymentDate(e.target.value)} />
-          </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="label">Internal Accounting Note <span>/ ملاحظة محاسبية داخلية — admin only</span></label>
-            <textarea className="textarea" rows={3} value={accountingNote} onChange={e => setAccountingNote(e.target.value)} />
-          </div>
-          <button className="btn btn-primary-tariq mt16" onClick={save} disabled={saving}>
-            {saved ? '✅ Saved!' : saving ? 'Saving...' : '💾 Save Changes / حفظ التغييرات'}
-          </button>
-        </div>
+      {activeTab === 'financial' && showFinance && (
+        <Suspense fallback={<div className="empty-state"><div className="empty-title">Loading...</div></div>}>
+          <FinancialTracker user={user} request={fresh} onRows={onFinanceRows} />
+        </Suspense>
       )}
 
       {/* ══ Activity ══ */}
