@@ -5,7 +5,7 @@
 // hidden iframe and turns each .page into one PDF page, so the Delivery Note
 // and Service Report look exactly like the exported ones.
 
-import { toJpeg } from 'html-to-image';
+import { toJpeg, toSvg } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 
 const A4_W_PX = 793.7;   // 210mm at 96dpi — the templates' page width
@@ -53,13 +53,51 @@ async function fontEmbedCss(doc) {
   return parts.join('\n');
 }
 
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+// Safari (iPhone/iPad) draws a page snapshot before the pictures and fonts inside it
+// have loaded, which leaves out the photos, logo and stamp. So the snapshot carries the
+// text only, is given time to load its font, and the pictures are drawn on top.
+async function snapshotForMobile(page, { pixelRatio, quality, fontCss }) {
+  const w = page.offsetWidth, h = page.offsetHeight, box = page.getBoundingClientRect();
+  const svg = await toSvg(page, {
+    width: w, height: h, cacheBust: false, fontEmbedCSS: fontCss,
+    filter: n => n.tagName !== 'IMG', style: { margin: '0', boxShadow: 'none' },
+  });
+  const shot = new Image();
+  shot.src = svg;
+  await shot.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * pixelRatio); canvas.height = Math.round(h * pixelRatio);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(shot, 0, 0, canvas.width, canvas.height);     // starts the font loading
+  await wait(300);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(shot, 0, 0, canvas.width, canvas.height);
+  for (const el of page.querySelectorAll('img')) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || !el.naturalWidth) continue;
+    let pic = el;
+    if (!el.src.startsWith('data:') && new URL(el.src).origin !== location.origin) {
+      pic = new Image(); pic.crossOrigin = 'anonymous'; pic.src = el.src; await pic.decode();
+    }
+    const k = Math.min(r.width / pic.naturalWidth, r.height / pic.naturalHeight), pw = pic.naturalWidth * k, ph = pic.naturalHeight * k;
+    ctx.drawImage(pic, (r.left - box.left + (r.width - pw) / 2) * pixelRatio, (r.top - box.top + (r.height - ph) / 2) * pixelRatio, pw * pixelRatio, ph * pixelRatio);
+  }
+  const out = canvas.toDataURL('image/jpeg', quality);
+  canvas.width = canvas.height = 0;                            // iPhone keeps canvas memory otherwise
+  return out;
+}
+
 // Renders `src` filled with `data` and returns a PDF Blob.
+// `mobile` uses the Safari-safe snapshot; without it nothing differs from before.
 // quality/pixelRatio drop automatically if the file would be too large to upload.
-export async function renderTemplatePdf({ src, fillName, data, maxBytes = 4.2 * 1024 * 1024 }) {
+export async function renderTemplatePdf({ src, fillName, data, maxBytes = 4.2 * 1024 * 1024, mobile = false }) {
   const frame = await loadFrame(src);
   try {
     const win = frame.contentWindow;
     if (typeof win[fillName] !== 'function') throw new Error(`Template ${src} has no ${fillName}().`);
+    if (mobile) win.document.documentElement.style.webkitTextSizeAdjust = '100%';   // iPhone enlarges text by itself
     await win[fillName](data);
     await win.document.fonts.ready;
     const pages = [...win.document.querySelectorAll('.page')];
@@ -76,7 +114,7 @@ export async function renderTemplatePdf({ src, fillName, data, maxBytes = 4.2 * 
       let pdf = null;
       for (const page of pages) {
         const w = page.offsetWidth, h = page.offsetHeight;
-        const img = await toJpeg(page, {
+        const img = mobile ? await snapshotForMobile(page, { ...opt, fontCss }) : await toJpeg(page, {
           ...opt, backgroundColor: '#ffffff', width: w, height: h, cacheBust: false, fontEmbedCSS: fontCss,
           style: { margin: '0', boxShadow: 'none' },
         });

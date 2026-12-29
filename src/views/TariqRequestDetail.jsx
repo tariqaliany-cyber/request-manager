@@ -10,6 +10,7 @@ import PhotoGallery from '../components/PhotoGallery';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmationDialog from '../components/ConfirmationDialog';
 import PDFPreview from '../components/PDFPreview';
+import MobilePdf, { isTouchDevice } from '../components/MobilePdf';
 import ActivityTimeline from '../components/ActivityTimeline';
 import GenerateDocumentMenu from '../components/GenerateDocumentMenu';
 import OutlookClosePanel from '../components/OutlookClosePanel';
@@ -56,6 +57,7 @@ export default function TariqRequestDetail({ req, user, showFinance, onClose, on
   const [desc, setDesc]               = useState(req.problemDescription || '');
   const [ticket, setTicket]           = useState(req.ticketNumber || '');
   const [confirmDel, setConfirmDel]   = useState(false);
+  const [pdfOpen, setPdfOpen]         = useState(false);
   const [deleting, setDeleting]       = useState(false);
   const [deleteError, setDeleteError] = useState(null); // null | { message, items? }
   const [exporting, setExporting]     = useState(false);
@@ -235,7 +237,7 @@ export default function TariqRequestDetail({ req, user, showFinance, onClose, on
 
   const docMenuItems = [
     { label: '👁 Preview Report / معاينة التقرير', onClick: () => setReportOpen(true) },
-    { label: '📄 Export Report PDF / تصدير تقرير PDF', onClick: async () => { setExporting(true); await exportMaintenanceReportPdf(reportData); setExporting(false); } },
+    { label: '📄 Export Report PDF / تصدير تقرير PDF', onClick: async () => { if (isTouchDevice()) return setPdfOpen(true); setExporting(true); await exportMaintenanceReportPdf(reportData); setExporting(false); } },
     { label: '📋 Go to Delivery Note / إشعار الاستلام', onClick: () => setActiveTab('delivery'), disabled: !canManageDeliveryNotes(user) },
   ];
 
@@ -243,7 +245,9 @@ export default function TariqRequestDetail({ req, user, showFinance, onClose, on
     <div>
       <PDFPreview src={reportOpen ? MAINTENANCE_REPORT_URL : null} data={reportData}
         fillName="setMaintenanceReportData" layoutName="getMaintenanceReportLayout"
-        onClose={() => setReportOpen(false)} />
+        onClose={() => setReportOpen(false)} onSave={isTouchDevice() ? () => { setReportOpen(false); setPdfOpen(true); } : undefined} />
+      {pdfOpen && <MobilePdf src={MAINTENANCE_REPORT_URL} fillName="setMaintenanceReportData" data={reportData}
+        title="Service Report / تقرير الصيانة" onClose={() => setPdfOpen(false)} />}
 
       {/* Request summary: identity · status · documents — one row on desktop */}
       <div className="card req-head">

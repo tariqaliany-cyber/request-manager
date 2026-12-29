@@ -9,6 +9,7 @@ import { SkuPicker, SkuBrowser } from '../components/SkuPicker';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmationDialog from '../components/ConfirmationDialog';
 import PDFPreview from '../components/PDFPreview';
+import MobilePdf, { isTouchDevice } from '../components/MobilePdf';
 
 const newKey = () => Math.random().toString(36).slice(2);
 const emptyRow = () => ({
@@ -93,6 +94,7 @@ export function DeliveryNoteForm({ req, user, note, onBack }) {
   const [exporting, setExporting] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
   const [layout, setLayout] = useState(null);
   const [justAdded, setJustAdded] = useState(null);
 
@@ -202,6 +204,7 @@ export function DeliveryNoteForm({ req, user, note, onBack }) {
   const doPreview = () => setPreviewOpen(true);
   const doExport = async () => {
     if (!hasItems) return;
+    if (isTouchDevice()) return setPdfOpen(true);
     setExporting(true);
     await exportDeliveryNotePdf(deliveryData);
     setExporting(false);
@@ -219,7 +222,10 @@ export function DeliveryNoteForm({ req, user, note, onBack }) {
   return (
     <div>
       <PDFPreview src={previewOpen ? DELIVERY_TEMPLATE_URL : null} data={deliveryData}
-        onLayout={setLayout} onClose={() => setPreviewOpen(false)} />
+        onLayout={setLayout} onClose={() => setPreviewOpen(false)}
+        onSave={isTouchDevice() && hasItems ? () => { setPreviewOpen(false); setPdfOpen(true); } : undefined} />
+      {pdfOpen && <MobilePdf src={DELIVERY_TEMPLATE_URL} fillName="setDeliveryData" data={deliveryData}
+        title="Delivery Note / إشعار الاستلام" onClose={() => setPdfOpen(false)} />}
 
       <button className="back-btn mb16" onClick={onBack}>← Back to Delivery Notes / رجوع للإشعارات</button>
 

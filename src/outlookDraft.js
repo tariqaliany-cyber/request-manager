@@ -8,6 +8,7 @@
 import { supabase } from './storage';
 import { MAINTENANCE_REPORT_URL } from './generateMaintenanceReport';
 import { renderTemplatePdf } from './renderPdfFile';
+import { isTouchDevice } from './components/MobilePdf';
 
 async function api(action, { params = {}, json, body, method } = {}) {
   const qs = new URLSearchParams({ action, ...params });
@@ -50,7 +51,7 @@ export async function prepareOutlookDraft({ requestId, reportData, onStep = () =
   onStep('Exporting Service Report…');
   let reportPdf;
   try {
-    reportPdf = await renderTemplatePdf({ src: MAINTENANCE_REPORT_URL, fillName: 'setMaintenanceReportData', data: reportData });
+    reportPdf = await renderTemplatePdf({ src: MAINTENANCE_REPORT_URL, fillName: 'setMaintenanceReportData', data: reportData, mobile: isTouchDevice() });
   } catch (e) { throw new Error(`Service Report PDF export failed: ${e.message}`); }
 
   // 2. Create (or reuse) the draft.
