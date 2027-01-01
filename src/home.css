@@ -7,6 +7,7 @@
   --c-main: #2A2A2E; --c-mid: #808087; --c-soft: #C2C2C6;
   --c-bg: #F6F6F6; --c-raise: #F0F0F1; --c-line: rgba(24,24,27,.09);
   --c-clay: #CC785C; --c-late: #C4302B;
+  --c-done: #15803D; --c-open: #B85A00; --c-recv: #0A7C86;
   --ease: cubic-bezier(.22, 1, .36, 1);
 }
 .ic { flex: none; display: block; }
@@ -74,7 +75,12 @@ button.btag:hover { border-color: var(--c-ink); }
 .hstat i { width: 8px; height: 8px; border-radius: 50%; background: var(--c-soft); }
 .hstat.scheduled i { background: var(--c-mid); }
 .hstat.in_progress i { background: var(--c-main); }
-.hstat.completed i { background: none; box-shadow: inset 0 0 0 1px var(--c-ink3); }
+.hstat.completed i { background: var(--c-done); }
+.hstat.received i { background: var(--c-recv); }
+/* Words with their own colour: completed green, unassigned orange, received turquoise */
+.home .completed, .home .w-completed { color: var(--c-done); }
+.home .received, .home .w-received { color: var(--c-recv); }
+.home .unassigned { color: var(--c-open); font-weight: 500; }
 .hprog { display: inline-flex; align-items: center; gap: 8px; }
 .hprog i { width: 48px; height: 4px; border-radius: 2px; background: #E3E3E6; overflow: hidden; }
 .hprog i::before { content: ""; display: block; height: 100%; width: var(--v); background: var(--c-main); border-radius: 2px; }

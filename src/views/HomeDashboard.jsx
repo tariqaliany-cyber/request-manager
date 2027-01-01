@@ -220,7 +220,7 @@ export default function HomeDashboard({ onSelect, tick, filter, onFilter, onUnre
                       <td><Status status={r.status} /><Late req={r} /></td>
                       <td><Progress req={r} /></td>
                       <td className={['high', 'urgent'].includes(r.priority) ? 'strong' : undefined}>{PRIORITY[r.priority || 'normal']?.ar}</td>
-                      <td>{r.assignedTo ? 'الورشة' : r.status === 'completed' ? '—' : <span className="strong">غير مسند</span>}</td>
+                      <td>{r.assignedTo ? 'الورشة' : r.status === 'completed' ? '—' : <span className="unassigned">غير مسند</span>}</td>
                       <td>{r.invoiceAmount != null ? <><bdi>{money(r.invoiceAmount)}</bdi> ر.س</> : '—'}</td>
                       <td>{day(r.createdAt)}</td>
                       <td className="t-id"><bdi>{r.id}</bdi></td>
@@ -237,7 +237,7 @@ export default function HomeDashboard({ onSelect, tick, filter, onFilter, onUnre
                   <bdi className="req-text">{r.problemDescription || '—'}</bdi>
                   <span className="hrow mut">
                     <span>{area(r)}<Late req={r} /></span>
-                    <span>{r.assignedTo ? <Progress req={r} /> : r.status !== 'completed' && <span className="strong">غير مسند</span>}</span>
+                    <span>{r.assignedTo ? <Progress req={r} /> : r.status !== 'completed' && <span className="unassigned">غير مسند</span>}</span>
                   </span>
                   <span className="hrow mut req-foot">
                     <span>{day(r.createdAt)}{['high', 'urgent'].includes(r.priority) && <span className="strong"> · أولوية {PRIORITY[r.priority].ar}</span>}</span>

@@ -21,8 +21,8 @@ const LABEL_NUDGE = { eastern: [14, -10], makkah: [-6, 4], jazan: [6, -2], tabuk
 const ZERO_FILL = '#EFEFF0';
 const LIGHT = [0xDD, 0xDD, 0xE0];
 const DARK  = [0x2A, 0x2A, 0x2E];
-// Shades for the open statuses; red is kept for overdue only.
-const TONE = { received: '#C2C2C6', scheduled: '#808087', in_progress: '#2A2A2E' };
+// Shades for the open statuses; red is kept for overdue only, turquoise for received.
+const TONE = { received: '#0A7C86', scheduled: '#808087', in_progress: '#2A2A2E' };
 function fillFor(count, max) {
   if (!count) return ZERO_FILL;
   const t = max <= 1 ? 1 : 0.18 + 0.82 * Math.pow((count - 1) / (max - 1), 0.85);
@@ -384,7 +384,7 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
       <div className="hcard">
         <h2>ترتيب المناطق</h2>
         {ranked.length === 0 ? <p className="mut">لا توجد طلبات مفتوحة</p> : (
-          <div className="rank-key">{STATUS_KEYS.map(k => <span key={k}><i style={{ background: TONE[k] }} />{STATUS[k].ar}</span>)}</div>
+          <div className="rank-key">{STATUS_KEYS.map(k => <span key={k} className={`w-${k}`}><i style={{ background: TONE[k] }} />{STATUS[k].ar}</span>)}</div>
         )}
         {ranked.map(r => {
           const s = stats[r.id];
@@ -411,7 +411,7 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
               <span><span className="btag">{branchLabel(req.branchNumber, 'ar')}</span></span>
               <span className="hitem-main">
                 <bdi className="cut">{req.problemDescription || '—'}</bdi>
-                <small>{areaName(loc.area)} · {STATUS[req.status].ar}{od && <span className="late"> · متأخر</span>}</small>
+                <small>{areaName(loc.area)} · <span className={`w-${req.status}`}>{STATUS[req.status].ar}</span>{od && <span className="late"> · متأخر</span>}</small>
               </span>
             </button>
           ))}
@@ -694,7 +694,7 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
                   : <span className="btag">{branchLabel(req.branchNumber, 'ar') || '—'}</span>}
                 <span className="hitem-main">
                   <bdi className="cut">{req.problemDescription || '—'}</bdi>
-                  <small>{loc ? `${areaName(loc.area)} · ${loc.district} · ` : ''}{STATUS[req.status].ar}</small>
+                  <small>{loc ? `${areaName(loc.area)} · ${loc.district} · ` : ''}<span className={`w-${req.status}`}>{STATUS[req.status].ar}</span></small>
                 </span>
                 <button className="hlink" onClick={() => onSelect(req)}>فتح<Icon name="next" /></button>
               </div>
