@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import Icon from './Icon';
 import { canAccessPriceList, canAccessFinance } from '../storage';
 
 // Admin navigation on the phone: one row of tabs at the bottom, swiped sideways.
@@ -6,15 +7,15 @@ import { canAccessPriceList, canAccessFinance } from '../storage';
 export default function MobileTabs({ user, showFinance, activeFilter, onFilter, unreadCount }) {
   const bar = useRef(null);
   const tabs = [
-    ['all',         '🏠', 'الرئيسية'],
-    showFinance && canAccessFinance(user) && ['finance', '📒', 'المالية'],
-    ['updates',     '🔔', 'التحديثات'],
-    ['tracking',    '🚗', 'متوجه للفرع'],
-    ['unassigned',  '⚠️', 'غير مسندة'],
-    ['scheduled',   '📅', 'مجدولة'],
-    ['in_progress', '🔧', 'قيد التنفيذ'],
-    ['completed',   '✅', 'مكتملة'],
-    canAccessPriceList(user) && ['pricelist', '💰', 'الأسعار'],
+    ['all',         'home', 'الرئيسية'],
+    showFinance && canAccessFinance(user) && ['finance', 'ledger', 'المالية'],
+    ['updates',     'bell', 'التحديثات'],
+    ['tracking',    'truck', 'متوجه للفرع'],
+    ['unassigned',  'unassigned', 'غير مسندة'],
+    ['scheduled',   'calendar', 'مجدولة'],
+    ['in_progress', 'wrench', 'قيد التنفيذ'],
+    ['completed',   'done', 'مكتملة'],
+    canAccessPriceList(user) && ['pricelist', 'tags', 'الأسعار'],
   ].filter(Boolean);
 
   // Bring the open tab into view without moving the page itself
@@ -29,7 +30,7 @@ export default function MobileTabs({ user, showFinance, activeFilter, onFilter, 
     <nav className="tariq-tabs" ref={bar} dir="rtl" aria-label="التنقل">
       {tabs.map(([key, icon, label]) => (
         <button key={key} aria-current={activeFilter === key ? 'page' : undefined} onClick={() => onFilter(key)}>
-          <span className="tt-icon" aria-hidden="true">{icon}{key === 'updates' && unreadCount > 0 && <b>{unreadCount}</b>}</span>
+          <span className="tt-icon" aria-hidden="true"><Icon name={icon} size={20} />{key === 'updates' && unreadCount > 0 && <b>{unreadCount}</b>}</span>
           <span>{label}</span>
         </button>
       ))}

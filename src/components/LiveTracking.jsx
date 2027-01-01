@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { branchLabel, getBranchInfo } from '../branchData';
 import { AREA_AR } from '../branchDataAr';
@@ -80,27 +81,24 @@ export function OnTheWayCard({ trips, onOpen }) {
   const now = useNow(15000);
   const n = trips.length;
   return (
-    <button className={`otw-card${n ? ' live' : ''}`} dir="rtl" onClick={onOpen}>
-      <div className="otw-head">
-        <span className="otw-title">🚗 متوجه للفرع</span>
-        {n > 0 && <span className="otw-live"><i />مباشر</span>}
-      </div>
-      <div className="otw-count"><b>{n}</b>{n === 1 ? 'فني في الطريق' : 'فنيين في الطريق'}</div>
-      {n === 0 ? (
-        <div className="otw-empty">لا يوجد فني متوجه حالياً</div>
-      ) : (
-        <ul className="otw-list">
-          {trips.slice(0, 3).map(t => (
-            <li key={t.id}>
-              <b>{t.technicianName}</b> ← {branchLabel(t.request.branchNumber, 'ar')}
-              <span>{hasLocation(t) ? ago(t.locationAt, now) : 'بانتظار الموقع'}</span>
-            </li>
-          ))}
-          {n > 3 && <li className="otw-more">+ {n - 3} آخرين</li>}
-        </ul>
-      )}
-      <div className="otw-cta">فتح التتبّع المباشر ←</div>
-    </button>
+    <div className="hcard way">
+      <div className="hrow"><h2>في الطريق للفرع</h2>{n > 0 && <span className="mut">{n === 1 ? 'فني واحد' : n === 2 ? 'فنيان' : `${n} فنيين`}</span>}</div>
+      {n === 0 && <p className="mut">لا يوجد فني متوجه حالياً</p>}
+      {trips.slice(0, 3).map(t => (
+        <div key={t.id} className="way-trip">
+          <div className="way-route">
+            <span>{t.technicianName}</span><i aria-hidden="true" />
+            <span className="btag">{branchLabel(t.request.branchNumber, 'ar')}</span>
+          </div>
+          <div className="hrow mut">
+            <bdi className="cut">{t.request.problemDescription || ''}</bdi>
+            <span className="nowrap">{hasLocation(t) ? `آخر موقع ${ago(t.locationAt, now)}` : 'بانتظار الموقع'}</span>
+          </div>
+        </div>
+      ))}
+      {n > 3 && <p className="mut">و{n - 3} غيرهم</p>}
+      <button className="hlink" onClick={onOpen}>فتح التتبع المباشر<Icon name="next" /></button>
+    </div>
   );
 }
 

@@ -5,7 +5,7 @@ import { AREA_AR } from '../branchDataAr';
 import { MAP_W, MAP_H, REGIONS, project, unproject } from '../saudiRegions';
 import { AREA_REGION } from '../regionData';
 import { BRANCH_GEO } from '../branchGeo';
-import StatusBadge from './StatusBadge';
+import Icon from './Icon';
 
 // Work that is still open: everything except completed.
 export const OPEN_STATUSES = ['received', 'scheduled', 'in_progress'];
@@ -18,9 +18,11 @@ const MID = new Set(['asir', 'najran', 'qassim', 'jawf', 'northern', 'hail', 'ma
 // Nudges where the polygon centroid is a poor label spot (viewBox units).
 const LABEL_NUDGE = { eastern: [14, -10], makkah: [-6, 4], jazan: [6, -2], tabuk: [0, 16], northern: [6, 10], jawf: [-8, 10] };
 
-const ZERO_FILL = '#EEF1F4';
-const LIGHT = [0xD6, 0xE0, 0xEC];
-const DARK  = [0x1E, 0x3A, 0x5F];
+const ZERO_FILL = '#EFEFF0';
+const LIGHT = [0xDD, 0xDD, 0xE0];
+const DARK  = [0x2A, 0x2A, 0x2E];
+// Shades for the open statuses; red is kept for overdue only.
+const TONE = { received: '#C2C2C6', scheduled: '#808087', in_progress: '#2A2A2E' };
 function fillFor(count, max) {
   if (!count) return ZERO_FILL;
   const t = max <= 1 ? 1 : 0.18 + 0.82 * Math.pow((count - 1) / (max - 1), 0.85);
@@ -375,67 +377,45 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
   const narrow = scale < 0.7;
   const bubbleR = (n) => (11 + 4.2 * Math.sqrt(n)) * bk;
 
+  const cities = (n) => (n === 1 ? 'مدينة واحدة' : n === 2 ? 'مدينتان' : `${n} ${n > 10 ? 'مدينة' : 'مدن'}`);
   const side = hero && (
-    <aside className="rm-side" dir="rtl">
+    <aside className="rm-side">
       {sideTop}
-      <div className="rm-panel">
-        <div className="rm-panel-title">
-          <span>ترتيب المناطق</span>
-          <span className="rm-panel-hint">
-            {STATUS_KEYS.map(k => <span key={k}><i style={{ background: STATUS[k].color }} />{STATUS[k].ar}</span>)}
-          </span>
-        </div>
-        {ranked.length === 0 ? <div className="rm-empty">لا توجد طلبات مفتوحة 🎉</div> : ranked.map(r => {
+      <div className="hcard">
+        <h2>ترتيب المناطق</h2>
+        {ranked.length === 0 ? <p className="mut">لا توجد طلبات مفتوحة</p> : (
+          <div className="rank-key">{STATUS_KEYS.map(k => <span key={k}><i style={{ background: TONE[k] }} />{STATUS[k].ar}</span>)}</div>
+        )}
+        {ranked.map(r => {
           const s = stats[r.id];
           return (
-            <button key={r.id} className={`rm-rank${r.id === focusId ? ' on' : ''}`} onClick={() => setFocus(r.id)} onDoubleClick={() => pickRegion(r.id)}>
-              <span className="rm-rank-name">{r.ar}</span>
-              <span className="rm-rank-track">
-                <span style={{ width: `${(s.n / max) * 100}%` }}>
-                  {STATUS_KEYS.map(k => s[k] > 0 && <i key={k} style={{ flex: s[k], background: STATUS[k].color }} />)}
-                </span>
+            <button key={r.id} className={`rank${r.id === focusId ? ' on' : ''}`} aria-pressed={r.id === focusId}
+              onClick={() => setFocus(r.id)} onDoubleClick={() => pickRegion(r.id)}>
+              <span className="cut">{r.ar}</span>
+              <span className="rank-bar" style={{ width: `${(s.n / max) * 100}%` }}>
+                {STATUS_KEYS.map(k => s[k] > 0 && <i key={k} style={{ flex: s[k], background: TONE[k] }} />)}
               </span>
               <b>{s.n}</b>
-              <span className="rm-rank-od">{s.overdue ? `⏰ ${s.overdue}` : ''}</span>
+              <small className="late">{s.overdue ? `${s.overdue} متأخر` : ''}</small>
             </button>
           );
         })}
       </div>
 
       {f && f.n > 0 && (
-        <div className="rm-panel rm-focus">
-          <div className="rm-focus-head">
-            <b>📍 منطقة {REGION_BY_ID[focusId].ar}</b>
-            <span>{f.areas.size} {f.areas.size === 1 ? 'مدينة' : 'مدن'}</span>
-          </div>
-          <div className="rm-facts">
-            <div><b>{f.n}</b>مفتوحة</div>
-            <div><b style={{ color: f.overdue ? 'var(--status-red)' : undefined }}>{f.overdue}</b>متأخرة</div>
-            <div><b style={{ color: f.unassigned ? '#B45309' : undefined }}>{f.unassigned}</b>غير مسندة</div>
-          </div>
-          <div className="rm-focus-pills">
-            {STATUS_KEYS.map(k => f[k] > 0 && (
-              <span key={k} className="badge" style={{ color: STATUS[k].color, background: STATUS[k].bg, fontSize: 11 }}>
-                <span className="badge-dot" />{STATUS[k].ar} {f[k]}
-              </span>
-            ))}
-          </div>
+        <div className="hcard rm-focus">
+          <div className="hrow"><h2>منطقة {REGION_BY_ID[focusId].ar}</h2><span className="mut">{cities(f.areas.size)}</span></div>
+          <p className="mut">{f.n} مفتوحة{f.overdue > 0 && <span className="late">، {f.overdue} متأخرة</span>}{f.unassigned > 0 && `، ${f.unassigned} غير مسندة`}</p>
           {focusList.map(({ req, loc, od }) => (
-            <button key={req.id} className="rm-focus-item" onClick={() => onSelect(req)}>
-              <span className="rm-focus-main">
-                <b>{branchLabel(req.branchNumber, 'ar')}</b>
-                <span className="rm-focus-area"> · {areaName(loc.area)}</span>
-                {od && <span className="rm-focus-od"> ⏰ متأخر</span>}
-                <small>{req.problemDescription || '—'}</small>
+            <button key={req.id} className="hitem" onClick={() => onSelect(req)}>
+              <span><span className="btag">{branchLabel(req.branchNumber, 'ar')}</span></span>
+              <span className="hitem-main">
+                <bdi className="cut">{req.problemDescription || '—'}</bdi>
+                <small>{areaName(loc.area)} · {STATUS[req.status].ar}{od && <span className="late"> · متأخر</span>}</small>
               </span>
-              <StatusBadge status={STATUS[req.status]} lang="ar" style={{ fontSize: 11, flexShrink: 0 }} />
             </button>
           ))}
-          <div className="rm-focus-actions">
-            <button className="rm-btn" onClick={() => pickRegion(focusId)}>
-              عرض المدن والطلبات ({f.n}) ←
-            </button>
-          </div>
+          <button className="hbtn wide" onClick={() => pickRegion(focusId)}>عرض المدن والطلبات</button>
         </div>
       )}
     </aside>
@@ -444,23 +424,23 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
   const card = (
       <section className={`rm-card${expanded ? ' expanded' : ''}${hero ? ' hero' : ''}`}>
         {heroTop ? (
-          <div className="rm-hero-head" dir="rtl">
+          <div className="rm-hero-head">
             <div>
-              <div className="rm-hero-title">الطلبات المفتوحة حسب المنطقة</div>
-              <div className="rm-hero-sub">اضغط على منطقة لعرض تفاصيلها، واضغط مرة ثانية للنزول للمدن</div>
+              <h2>الطلبات المفتوحة حسب المنطقة</h2>
+              <p className="mut rm-hero-sub">اضغط على منطقة لتفاصيلها، ومرة ثانية لمدنها</p>
             </div>
-            <div className="rm-kpis">
-              <div><b>{kpi.open}</b>طلب مفتوح</div>
-              <div><b style={{ color: kpi.overdue ? 'var(--status-red)' : undefined }}>{kpi.overdue}</b>متأخرة</div>
-              <div><b style={{ color: kpi.unassigned ? '#B45309' : undefined }}>{kpi.unassigned}</b>غير مسندة</div>
-              <div><b>{kpi.avgAge == null ? '—' : kpi.avgAge.toFixed(1)}</b>متوسط عمر الطلب (يوم)</div>
+            <div className="figs">
+              <div><b>{kpi.open}</b>مفتوحة</div>
+              <div><b className={kpi.overdue ? 'late' : undefined}>{kpi.overdue}</b>متأخرة</div>
+              <div><b>{kpi.unassigned}</b>غير مسندة</div>
+              <div><b>{kpi.avgAge == null ? '—' : kpi.avgAge.toFixed(1)}</b>متوسط العمر (يوم)</div>
             </div>
           </div>
         ) : (
         <div className="rm-head">
-          <span className="rm-title">🗺️ Open Requests by Region / <span dir="rtl">الطلبات المفتوحة حسب المنطقة</span></span>
-          <span className="rm-total">{expanded ? `${scope.length} of ${totalOpen} open` : `${totalOpen} open`}</span>
-          {expanded && <button className="rm-close" onClick={() => goTo(0)} aria-label="Close">✕</button>}
+          <span className="rm-title">الطلبات المفتوحة حسب المنطقة</span>
+          <span className="rm-total">{expanded ? `${scope.length} من ${totalOpen} مفتوحة` : `${totalOpen} مفتوحة`}</span>
+          {expanded && <button className="rm-close" onClick={() => goTo(0)} aria-label="إغلاق">✕</button>}
         </div>
         )}
 
@@ -478,7 +458,7 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
         )}
 
         <div className="rm-map-wrap">
-          <svg ref={svgRef} className="rm-svg" viewBox={`0 0 ${VW.toFixed(2)} ${VH.toFixed(2)}`} role="img" aria-label="Open requests per region of Saudi Arabia">
+          <svg ref={svgRef} className="rm-svg" viewBox={`0 0 ${VW.toFixed(2)} ${VH.toFixed(2)}`} role="img" aria-label="الطلبات المفتوحة حسب مناطق السعودية">
             {hasTiles && (
               <g className={`rm-tiles ${mode}`}>
                 {/* Coarse levels under fine ones; labels only on the destination. */}
@@ -524,9 +504,14 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
               })}
             </g>}
 
-            {/* Hero: a bubble per region with open requests (count inside, name
-                under it, red badge = overdue); faint names for the rest. The
-                focused region is drawn last so its gold ring sits on top. */}
+            {/* The chosen region's outline, over its neighbours' edges */}
+            {heroTop && focusId && (
+              <path d={REGION_BY_ID[focusId].d} className="rm-focus-line" vectorEffect="non-scaling-stroke"
+                transform={`matrix(${S} 0 0 ${S} ${-vb[0] * S} ${-vb[1] * S})`} />
+            )}
+
+            {/* Hero: the count and name of each region with open requests, with a
+                red dot when something there is overdue; faint names for the rest. */}
             {heroTop && [...REGIONS].sort((a, b) => (a.id === focusId) - (b.id === focusId)).map(r => {
               const s = stats[r.id];
               const [dx, dy] = LABEL_NUDGE[r.id] || [0, 0];
@@ -537,24 +522,17 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
                     style={{ fontSize: 13 * lk }}>{r.ar}</text>
                 );
               }
-              const rad = bubbleR(s.n), on = r.id === focusId;
+              const on = r.id === focusId, small = SMALL.has(r.id);
+              const named = !small && !(narrow && MID.has(r.id));
+              const fs = small ? 16 * bk : Math.max(20, 30 * bk);
+              const ny = named ? y : y + fs * 0.35;
               return (
-                <g key={`${r.id}-${s.n}`} className={`rm-hero-bubble${on ? ' on' : ''}`}
+                <g key={`${r.id}-${s.n}`} className={`rm-num${on ? ' on' : ''}`} style={{ fill: isDark(s.n, max) ? '#fff' : '#18181B' }}
                   onClick={() => clickRegion(r.id)} onMouseEnter={() => setHover(r.id)} onMouseLeave={() => setHover(h => (h === r.id ? null : h))}>
                   <title>{`${r.ar} · ${s.n}`}</title>
-                  <circle cx={x} cy={y} r={rad + 4} className="rm-hero-halo" />
-                  <circle cx={x} cy={y} r={rad} className="rm-hero-disc" />
-                  <text x={x} y={y} dy=".35em" textAnchor="middle" className="rm-hero-n" style={{ fontSize: (s.n > 9 ? 17 : 15) * bk }}>{s.n}</text>
-                  {!SMALL.has(r.id) && !(narrow && MID.has(r.id)) && (
-                    <text x={x} y={y + rad + 15 * bk} textAnchor="middle" direction="rtl" className="rm-hero-name"
-                      style={{ fontSize: 13.5 * bk }}>{r.ar}</text>
-                  )}
-                  {s.overdue > 0 && (
-                    <>
-                      <circle cx={x + rad * 0.74} cy={y - rad * 0.74} r={8.5} className="rm-hero-od" />
-                      <text x={x + rad * 0.74} y={y - rad * 0.74} dy=".35em" textAnchor="middle" className="rm-hero-od-n">{s.overdue}</text>
-                    </>
-                  )}
+                  <text x={x} y={ny} textAnchor="middle" style={{ fontSize: fs, fontWeight: 500 }}>{s.n}</text>
+                  {named && <text x={x} y={y + Math.max(15, 20 * bk)} textAnchor="middle" direction="rtl" style={{ fontSize: Math.max(12, 15 * bk) }}>{r.ar}</text>}
+                  {s.overdue > 0 && <circle cx={x + fs * (0.3 * String(s.n).length + 0.28)} cy={ny - fs * 0.72} r={small ? 3.5 : 5} className="rm-late-dot" />}
                 </g>
               );
             })}
@@ -626,8 +604,8 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
           )}
           {expanded && (
             <div className="rm-mode" role="group" aria-label="Map type">
-              <button className={mode === 'map' ? 'on' : ''} onClick={() => setModePick('map')}>🗺️ شوارع</button>
-              <button className={mode === 'sat' ? 'on' : ''} onClick={() => setModePick('sat')}>🛰️ قمر صناعي</button>
+              <button className={mode === 'map' ? 'on' : ''} onClick={() => setModePick('map')}>شوارع</button>
+              <button className={mode === 'sat' ? 'on' : ''} onClick={() => setModePick('sat')}>قمر صناعي</button>
             </div>
           )}
           {hasTiles && (
@@ -645,12 +623,12 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
             return (
               <div className="rm-tip" dir="rtl" style={{ left: x, top: below ? y : Y(r.cy + dy) - bubbleR(s.n) - 10, transform: below ? 'translateX(-50%)' : 'translate(-50%, -100%)' }}>
                 <div className="rm-tip-head"><b>{r.ar}</b><span>{s.n} مفتوحة</span></div>
-                <div className="rm-tip-bar">{STATUS_KEYS.map(k => s[k] > 0 && <i key={k} style={{ flex: s[k], background: STATUS[k].color }} />)}</div>
+                <div className="rm-tip-bar">{STATUS_KEYS.map(k => s[k] > 0 && <i key={k} style={{ flex: s[k], background: TONE[k] }} />)}</div>
                 <div className="rm-tip-body">
                   {STATUS_KEYS.filter(k => s[k] > 0).map(k => `${STATUS[k].ar} ${s[k]}`).join(' · ')}
                   <br />متأخرة {s.overdue} · غير مسندة {s.unassigned}
                 </div>
-                <div className="rm-tip-cta">{hover === focusId ? 'اضغط لعرض المدن ←' : 'اضغط لعرض التفاصيل'}</div>
+                <div className="rm-tip-cta">{hover === focusId ? 'اضغط لعرض المدن' : 'اضغط لعرض التفاصيل'}</div>
               </div>
             );
           })()}
@@ -662,7 +640,7 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
               <span className="rm-legend-zero"><i style={{ background: ZERO_FILL }} />0</span>
               <span className="rm-legend-bar" />
               <span>{max}</span>
-              {hero && <span className="rm-legend-od"><i>!</i> متأخرة</span>}
+              {hero && <span className="rm-legend-od"><i /> فيها متأخر</span>}
               <button className={`rm-unknown${showUnknown ? ' on' : ''}`} onClick={() => setUnknown(s => !s)}>
                 غير محدد <b key={unknown.length} className="rm-pop">{unknown.length}</b>
               </button>
@@ -699,44 +677,28 @@ export default function RegionMap({ requests, onSelect, hero = false, sideTop = 
               {branchInfo?.address && <> · <bdi>{branchInfo.address}</bdi></>}
             </div>
             {branchInfo?.mapsUrl && (
-              <a className="rm-link" href={branchInfo.mapsUrl} target="_blank" rel="noopener noreferrer">📍 فتح في خرائط Google</a>
+              <a className="rm-link" href={branchInfo.mapsUrl} target="_blank" rel="noopener noreferrer">فتح في خرائط Google</a>
             )}
           </div>
         )}
 
         {(expanded || showUnknown) && (
           <div className="rm-list">
-            <div className="rm-list-title">
-              <span>
-                <bdi>{expanded ? nameOf(level - 1, path[level - 1]) : 'غير محدد'}</bdi>
-                {' '}— {listItems.length} open {listItems.length === 1 ? 'request' : 'requests'}
-              </span>
-            </div>
-            {listItems.length === 0 ? (
-              <div className="rm-empty">No open requests here 🎉</div>
-            ) : (
-              <table className="rm-table">
-                <thead><tr><th>Request</th><th>Branch</th><th>District</th><th>Status</th><th /></tr></thead>
-                <tbody>
-                  {listItems.map(({ req, loc }) => (
-                    <tr key={req.id}>
-                      <td className="rm-id">{req.id}</td>
-                      <td>
-                        {loc && !(level === 4 && path[3] === loc.branch)
-                          ? <button className="rm-link rm-fly" title="Zoom to this branch"
-                              onClick={() => { setUnknown(false); setPath([loc.region, loc.area, loc.district, loc.branch]); }}>
-                              📍 {branchLabel(req.branchNumber)}
-                            </button>
-                          : (branchLabel(req.branchNumber) || '—')}
-                      </td>
-                      <td dir="rtl">{loc ? `${areaName(loc.area)} · ${loc.district}` : '—'}</td>
-                      <td><StatusBadge status={STATUS[req.status]} style={{ fontSize: 11 }} /></td>
-                      <td><button className="rm-link" onClick={() => onSelect(req)}>Open ›</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+            <h2><bdi>{expanded ? nameOf(level - 1, path[level - 1]) : 'غير محدد'}</bdi> <span className="mut">{listItems.length} مفتوحة</span></h2>
+            {!listItems.length && <p className="mut">لا توجد طلبات مفتوحة هنا</p>}
+            {listItems.map(({ req, loc }) => (
+              <div key={req.id} className="rm-li">
+                {loc && !(level === 4 && path[3] === loc.branch)
+                  ? <button className="btag" title="تقريب الخريطة على الفرع"
+                      onClick={() => { setUnknown(false); setPath([loc.region, loc.area, loc.district, loc.branch]); }}>{branchLabel(req.branchNumber, 'ar')}</button>
+                  : <span className="btag">{branchLabel(req.branchNumber, 'ar') || '—'}</span>}
+                <span className="hitem-main">
+                  <bdi className="cut">{req.problemDescription || '—'}</bdi>
+                  <small>{loc ? `${areaName(loc.area)} · ${loc.district} · ` : ''}{STATUS[req.status].ar}</small>
+                </span>
+                <button className="hlink" onClick={() => onSelect(req)}>فتح<Icon name="next" /></button>
+              </div>
+            ))}
           </div>
         )}
       </section>
